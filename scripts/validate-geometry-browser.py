@@ -63,6 +63,8 @@ def run():
             expect(page.locator('#detail3 h2')).to_have_text('大脑脚底')
             expect(page.locator('#focusGroup')).to_be_enabled()
             expect(page.locator('#isolate3')).to_be_enabled()
+            # The controls are ready before the on-demand Allen mesh has arrived.
+            page.wait_for_function("brainAtlas.getVisibleModelIds().length === 2",timeout=45000)
             assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==['allen2020-L-12330','allen2020-R-12330']
             page.locator('#detail3 .direct-parent [data-group="cerebral_peduncle"]').click()
             expect(page.locator('#detail3 h2')).to_have_text('大脑脚')
