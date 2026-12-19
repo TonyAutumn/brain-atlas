@@ -24,7 +24,7 @@ def run():
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(url,wait_until='domcontentloaded')
             page.wait_for_function('window.catalogReady === true')
-            count=sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
+            count=len(json.loads((ROOT/'anatomy/data/subregions.json').read_text(encoding='utf8'))['entries'])+sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
             expect(page.locator('#modelStatus')).to_contain_text(f'{count} 个模型条目',timeout=60000)
             assert page.evaluate('window.atlasReady === true')
             page.locator('#search3').fill('tegmentum')
@@ -33,7 +33,7 @@ def run():
             page.wait_for_function("window.brainAtlas.getVisibleModelIds().length === 6")
             expect(page.locator('#atlasSelect')).to_have_value('cit168')
             expect(page.locator('#detail3 .atlas-badge')).to_have_text('部分模型')
-            expect(page.locator('#geometryCoverageNote')).to_contain_text('脑桥被盖目前没有模型')
+            expect(page.locator('#geometryCoverageNote')).to_contain_text('脑桥被盖可在 Allen 图谱中单独查看')
             expected_tegmentum=['cit-15','cit-16','cit-19','cit-20','cit-21','cit-22']
             assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==expected_tegmentum
             expect(page.locator('#focusGroup')).to_be_enabled()
@@ -42,7 +42,7 @@ def run():
             assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==expected_tegmentum
             expect(page.locator('#visibilityNote')).to_contain_text('非完整结构边界')
             page.locator('#linkedModelDetails summary').click()
-            expect(page.locator('#linkedModelDetails [data-id]')).to_have_count(10)
+            expect(page.locator('#linkedModelDetails [data-id]')).to_have_count(14)
             page.locator('#linkedModelDetails [data-id="julich-L-18"]').click()
             expect(page.locator('#atlasSelect')).to_have_value('julich')
             assert page.evaluate('window.brainAtlas.getSelection()')=='julich-L-18'
@@ -53,21 +53,21 @@ def run():
             page.wait_for_function('window.brainAtlas.getVisibleModelIds().length === 10')
             expect(page.locator('#detail3 .atlas-badge')).to_have_text('部分模型')
             expect(page.locator('#geometryCoverageNote')).to_contain_text('广义大脑脚')
-            expect(page.locator('#geometryCoverageNote')).to_contain_text('脚底仍无模型')
+            expect(page.locator('#geometryCoverageNote')).to_contain_text('大脑脚底可在 Allen 图谱中单独查看')
             expected_peduncle=expected_tegmentum+['cit-13','cit-14','cit-17','cit-18']
             assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==sorted(expected_peduncle)
-            assert len(page.evaluate("window.brainAtlas.getModelCoverage('cerebral_peduncle').entryIds"))==18
+            assert len(page.evaluate("window.brainAtlas.getModelCoverage('cerebral_peduncle').entryIds"))==24
             page.locator('#isolate3').check()
             assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==sorted(expected_peduncle)
             page.locator('#detail3 .structure-link[data-group="crus_cerebri"]').click()
             expect(page.locator('#detail3 h2')).to_have_text('大脑脚底')
-            expect(page.locator('#focusGroup')).to_be_disabled()
-            expect(page.locator('#isolate3')).to_be_disabled()
-            assert page.evaluate('window.brainAtlas.getVisibleModelIds()')==[]
+            expect(page.locator('#focusGroup')).to_be_enabled()
+            expect(page.locator('#isolate3')).to_be_enabled()
+            assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==['allen2020-L-12330','allen2020-R-12330']
             page.locator('#detail3 .direct-parent [data-group="cerebral_peduncle"]').click()
             expect(page.locator('#detail3 h2')).to_have_text('大脑脚')
             page.wait_for_function('window.brainAtlas.getVisibleModelIds().length === 10')
-            for name in ['dorsal_raphe','locus_coeruleus','tectum','amygdala_corticomedial','pontomesencephalic']:
+            for name in ['dorsal_raphe','locus_coeruleus','medial_habenula','solitary_nucleus','pontomesencephalic']:
                 page.evaluate('(id)=>window.brainAtlas.selectGroup(id)',name)
                 assert page.evaluate('window.brainAtlas.getVisibleModelIds()')==[],name
                 expect(page.locator('#focusGroup')).to_be_disabled()
@@ -82,7 +82,7 @@ def run():
             page.evaluate("window.brainAtlas.selectGroup('tegmentum')")
             expect(page.locator('#detail3 .atlas-badge')).to_have_text('部分模型')
             expect(page.locator('#focusGroup')).to_be_disabled()
-            assert len(page.evaluate("window.brainAtlas.getModelCoverage('tegmentum').entryIds"))==10
+            assert len(page.evaluate("window.brainAtlas.getModelCoverage('tegmentum').entryIds"))==14
             page.locator('#linkedModelDetails summary').click()
             page.locator('#linkedModelDetails [data-id="cit-21"]').click()
             expect(page.locator('#detail3 h2')).to_contain_text('VTA')
@@ -97,7 +97,7 @@ def run():
             page.evaluate("window.brainAtlas.selectGroup('tegmentum')")
             assert page.evaluate('window.brainAtlas.getVisibleModelIds()')==[]
             expect(page.locator('#toast3')).to_contain_text('部分模型未加载')
-            assert len(page.evaluate("window.brainAtlas.getModelCoverage('tegmentum').entryIds"))==10
+            assert len(page.evaluate("window.brainAtlas.getModelCoverage('tegmentum').entryIds"))==14
             failed.close()
             browser.close()
             print('Geometry browser checks passed: real visible mesh IDs, partial coverage, auto source, focus/isolation, cross-atlas links, upward navigation, negative controls, no-WebGL fallback and failed downloads.')

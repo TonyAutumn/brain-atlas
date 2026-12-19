@@ -36,7 +36,7 @@ assert.equal(tegmentum.parcels.length,10);assert.equal(peduncle.parcels.length,1
 assert.equal(tegmentum.parcels.filter(e=>e.atlas==='cit168').length,6);
 assert.equal(peduncle.parcels.filter(e=>e.atlas==='cit168').length,10);
 for(const cov of [tegmentum,peduncle]){assert(cov.partial);assert.equal(cov.label,'部分模型');assert.equal(cov.preferredSource,'cit168');}
-assert.match(peduncle.note,/广义/);assert.match(peduncle.note,/脚底仍无模型/);
+assert.match(peduncle.note,/广义/);assert.match(peduncle.note,/大脑脚底可在 Allen 图谱中单独查看/);
 assert.deepEqual(ids(tegmentum.parcels),ids(entries.filter(e=>inGroup(e,'midbrain_tegmentum'))));
 assert(!tegmentum.parcels.some(e=>inGroup(e,'substantia_nigra')));
 const missing=['medial_habenula','lateral_habenula','stria_medullaris','habenular_commissure','posterior_commissure','amygdala_corticomedial','posteromedial_cortex','posterior_cingulate','retrosplenial_cortex','precuneus','tectum','superior_colliculus','inferior_colliculus','periaqueductal_gray','cerebral_aqueduct','crus_cerebri','pons','pontine_tegmentum','basilar_pons','pontine_nuclei','locus_coeruleus','parabrachial_nuclei','dorsal_tegmental_nucleus','pontomesencephalic','pedunculopontine','laterodorsal_tegmental','raphe_nuclei','dorsal_raphe','median_raphe','medulla','inferior_olive','solitary_nucleus','nucleus_ambiguus','gracile_nucleus','cuneate_nucleus','hypoglossal_nucleus','unassigned','midbrain_other'];

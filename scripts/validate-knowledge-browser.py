@@ -31,7 +31,7 @@ def run():
     Thread(target=server.serve_forever,daemon=True).start()
     url=f'http://127.0.0.1:{server.server_port}/'
     entries=json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries']
-    count=sum(e['atlas']!='surface' for e in entries)
+    count=len(json.loads((ROOT/'anatomy/data/subregions.json').read_text(encoding='utf8'))['entries'])+sum(e['atlas']!='surface' for e in entries)
     artifacts=Path(os.environ.get('BRAIN_ATLAS_ARTIFACT_DIR','/tmp/brain-atlas-browser-artifacts'))
     artifacts.mkdir(parents=True,exist_ok=True)
     try:
@@ -64,7 +64,7 @@ def run():
             assert len(page.evaluate('window.brainAtlas.getSelections()'))==3
             page.evaluate("window.brainAtlas.selectGroup('superior_colliculus')")
             check(page,'superiorColliculus')
-            expect(page.locator('#detail3')).to_contain_text('暂无模型')
+            expect(page.locator('#detail3 .atlas-badge')).to_have_text('分区模型')
             expect(page.locator('#structureNotes')).to_have_count(1)
             page.locator('#detail3 .direct-parent [data-group="tectum"]').click()
             check(page,'tectum')

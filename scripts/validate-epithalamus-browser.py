@@ -30,7 +30,7 @@ def run():
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
             page.goto(url)
-            count=sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
+            count=len(json.loads((ROOT/'anatomy/data/subregions.json').read_text(encoding='utf8'))['entries'])+sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
             expect(page.locator('#modelStatus')).to_contain_text(f'{count} 个模型条目',timeout=90000)
             assert state(page)['mode']=='transparent'
             page.locator('#opacity3').evaluate("el => {el.value='37';el.dispatchEvent(new Event('input',{bubbles:true}));}")

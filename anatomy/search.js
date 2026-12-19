@@ -1,8 +1,8 @@
 import {NAV,pathFor,navigationFor} from './navigation.js?v=epithalamus1';
-import {describe} from './labels.js?v=functional2';
+import {describe} from './labels.js?v=nuclei1';
 import {RULES,atlasCode} from '../research/mapping-rules.js?v=epithalamus1';
 import {parcelAliases} from './structure-catalog.js?v=epithalamus1';
-import {conceptCoverage} from './geometry-links.js?v=epithalamus1';
+import {conceptCoverage} from './geometry-links.js?v=nuclei1';
 import {OLFACTORY_PRESETS} from './olfactory-circuit.js?v=olfactory1';
 import {NETWORKS,networkEntries,isFunctional,describeFunctional} from '../research/networks.js?v=olfactory1';
 import {CONCEPT_TERMS,parcelVocabulary,functionalVocabulary,networkVocabulary} from './search-vocabulary.js?v=aliases1';
@@ -39,7 +39,7 @@ export function createSearchIndex(entries,{includePresets=true}={}){
    return {kind:'parcel',id:e.id,label:text.title,atlas:e.atlas,hemisphere:e.hemisphere,fields:[text.title,...functionalVocabulary(e,NETWORKS)],path:'Schaefer 200 · Yeo 7 / 17 功能分区'};
   }
   const group=e.nav||navigationFor(e),nav=NAV[group],text=describe(e);
-  return {kind:'parcel',id:e.id,label:text.title,atlas:e.atlas,hemisphere:e.hemisphere,fields:[e.name,e.name.replace(/^[LR] /,'').trim(),text.title,String(e.label??''),...RULES.filter(r=>r[2].includes(atlasCode(e))).flatMap(r=>r[1]),...parcelAliases(e),...parcelVocabulary(e),nav?.label,nav?.english,...(ALIAS_GROUPS.has(group)?nav.aliases:[])],path:pathFor(group).map(p=>NAV[p].label).join(' › ')};
+  return {kind:'parcel',id:e.id,label:text.title,atlas:e.atlas,hemisphere:e.hemisphere,fields:[e.name,e.name.replace(/^[LR] /,'').trim(),text.title,String(e.label??''),...(e.subregion?e.terms:[...RULES.filter(r=>r[2].includes(atlasCode(e))).flatMap(r=>r[1]),...parcelAliases(e),...parcelVocabulary(e)]),nav?.label,nav?.english,...(ALIAS_GROUPS.has(group)?nav.aliases:[])],path:pathFor(group).map(p=>NAV[p].label).join(' › ')};
  });
  const choices=[...OLFACTORY_PRESETS,...(entries.some(isFunctional)?NETWORKS:[])];
  const presets=includePresets?choices.map(p=>({kind:'preset',id:p.id,label:p.label,fields:networkVocabulary(p),parcels:networkEntries(p,entries).map(e=>e.id),coverageLabel:'组合参考',path:p.scope})):[];

@@ -59,8 +59,10 @@ def run() -> None:
             search.fill("tectum")
             page.locator('#regionItems [data-group="tectum"]').press("Enter")
             expect(page.locator("#detail3 h2")).to_have_text("中脑顶盖")
-            expect(page.locator("#focusGroup")).to_be_disabled()
-            expect(page.locator("#isolate3")).to_be_disabled()
+            if os.environ.get("REQUIRE_WEBGL") == "1":
+                expect(page.locator("#focusGroup")).to_be_enabled()
+                expect(page.locator("#isolate3")).to_be_enabled()
+                page.wait_for_function("brainAtlas.getVisibleModelIds().length === 4")
             expect(page.locator("#detail3 .coord-grid")).to_have_count(0)
             assert page.evaluate("window.brainAtlas.getSelection()") is None
             page.locator('#detail3 .structure-link[data-group="superior_colliculus"]').click()
@@ -81,7 +83,7 @@ def run() -> None:
             assert set(page.evaluate("JSON.parse(localStorage.getItem('brain-atlas-anatomy-known-v1'))")).issuperset({"julich-L-172", "cit-22"})
             if os.environ.get("REQUIRE_WEBGL") == "1":
                 page.wait_for_function("window.atlasReady === true", timeout=60000)
-                count=sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
+                count=len(json.loads((ROOT/'anatomy/data/subregions.json').read_text(encoding='utf8'))['entries'])+sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
                 expect(page.locator('#modelStatus')).to_contain_text(f'{count} 个模型条目',timeout=60000)
                 page.evaluate("window.brainAtlas.select('cit-21')")
                 expect(page.locator("#isolate3")).to_be_enabled()

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>脑区探索室 · 解剖与层级</title>
-<meta name="description" content="搜索脑结构的中文、英文和缩写，查看完整从属关系及 Julich-Brain、CIT168 参考模型。没有模型的结构也可学习。">
+<meta name="description" content="搜索脑结构的中文、英文和缩写，查看从属关系及 Julich-Brain、CIT168、Neudorfer 和 Allen 参考模型。没有模型的结构也可学习。">
 <link rel="stylesheet" href="anatomy/app.css?v=knowledge1">
 <link rel="stylesheet" href="anatomy/knowledge.css?v=knowledge1">
 <link rel="stylesheet" href="anatomy/discovery.css?v=epithalamus1">
 <link rel="stylesheet" href="anatomy/geometry-links.css?v=epithalamus1">
 <link rel="stylesheet" href="notes/notes.css?v=epithalamus1">
 <link rel="stylesheet" href="anatomy/render-mode.css?v=epithalamus1">
-<link rel="stylesheet" href="anatomy/selection.css?v=functional2">
+<link rel="stylesheet" href="anatomy/selection.css?v=nuclei1">
 </head>
 <body>
 <header class="top">
@@ -39,7 +39,7 @@
     <div id="subgroupPanel" class="subgroup-panel" hidden><div class="nav-label" id="subgroupLabel">细分位置</div><div class="filter" id="subgroupFilters"></div></div>
     <p class="nav-hint" id="navHint">名称、英文或缩写均可搜索；“仅层级”也能点开。</p>
    </nav>
-   <label class="atlas-picker" for="atlasSelect">三维显示图谱<select id="atlasSelect"><option value="julich">主要脑区与小脑</option><option value="cit168">深部核团补充图谱</option><option value="allen2020">补充结构 · Allen 2020</option><option value="all">全部来源（独立表面）</option></select></label>
+   <label class="atlas-picker" for="atlasSelect">三维显示图谱<select id="atlasSelect"><option value="julich">主要脑区与小脑</option><option value="cit168">深部核团补充图谱</option><option value="nsd2020">下丘脑及邻近结构 · Neudorfer</option><option value="allen2020">分区与脑干 · Allen 2020</option><option value="all">全部来源（独立表面）</option></select></label>
    <div class="filter"><button id="knownOnly" aria-pressed="false">只看已学习</button></div>
   </div>
   <nav class="index-path" id="indexPath" aria-label="当前浏览范围"></nav>
@@ -75,6 +75,7 @@
 <p><b>导航层级：</b>从全脑沿解剖树逐级进入宏观结构、脑叶或结构系统、亚系统、核团，最后到图谱分区。每个详情会显示完整从属与直接上级。导航是学习索引，不表示功能网络或信息传导顺序；整组高亮只覆盖当前图谱已收录的分区。</p>
 <p><b>Julich-Brain v3.1：</b>组织学细胞构筑图谱的离散分区，包含精细皮层、海马、杏仁核、丘脑和其他核团。保留原始标签；未定义的 GapMap 不作为正式脑区。显示网格由 1 mm 分区图提取并轻度平滑。<a href="https://doi.org/10.1126/science.abb4588" target="_blank" rel="noopener">Amunts et al., 2020</a> · <a href="https://github.com/niivue/niivue-demo-images/tree/main/Juelich31" target="_blank" rel="noopener">数据与许可 CC BY-NC-SA</a></p>
 <p><b>CIT168：</b>皮层下概率图谱，包括尾状核、壳核、苍白球内外侧部、黑质致密部与网状部、腹侧被盖区等。表面采用来源提供的平滑等值面，边界不是个体的确定边界。<a href="https://doi.org/10.1038/sdata.2018.63" target="_blank" rel="noopener">Pauli et al., 2018</a> · <a href="https://github.com/niivue/niivue-demo-images/tree/main/CIT168" target="_blank" rel="noopener">数据与许可 CC BY 4.0</a></p>
+<p><b>下丘脑与更多分区</b>　<a href="https://zenodo.org/records/3942115" target="_blank" rel="noopener">Neudorfer 等（2020）</a>提供人脑下丘脑及其邻近结构的独立标注。<a href="https://community.brain-map.org/t/allen-human-reference-atlas-3d-2020-new/405" target="_blank" rel="noopener">Allen 人脑 3D 图谱</a>补充下丘脑四区、脑干、杏仁核、海马等结构。均为 CC BY 4.0 的参考分割。<a href="anatomy/SUBREGIONS.md" target="_blank" rel="noopener">查看来源、处理和限制</a></p>
 <p><b>松果体：</b>补充自 Allen Human Reference Atlas – 3D, 2020 的官方标签 10460，0.5 mm 体素，MNI ICBM152 2009b 对称空间；中线模型仅一份。缰核仍用 CIT168，内、外侧缰核没有独立网格。<a href="anatomy/EPITHALAMUS.md" target="_blank" rel="noopener">本次来源与范围说明</a></p>
 <p><b>参考外壳：</b>Surf Ice 提供的 ICBM152 2009 三维表面；以中线切分左右显示，未人为移动脑区。<a href="https://github.com/neurolabusc/surf-ice/tree/master/sample" target="_blank" rel="noopener">源模型</a>。小脑宏观分叶补充自 <a href="https://github.com/niivue/niivue/tree/main/packages/niivue/demos/images" target="_blank" rel="noopener">AAL 数据</a>。</p>
 <p>坐标使用来源 NIfTI 的空间变换，单位为毫米。各图谱的参考模板版本、个体来源和分区方法不同，因此叠加用于空间学习；不会因为几何重叠就断言两个标签等同。显示中心为网格中心，不是论文的激活峰。</p>
@@ -83,6 +84,6 @@
 </dialog>
 <noscript><p>请启用 JavaScript，并通过网站网址打开解剖与层级。</p></noscript>
 <script>window.addEventListener('error',function(e){if(!window.catalogReady){var n=document.getElementById('loadText');if(n)n.textContent='页面未能启动。请刷新页面；若仍无法加载，请使用最新版 Edge 或 Chrome。';}});if(location.protocol==='file:')document.getElementById('loadText').textContent='三维版请通过在线网址打开：tonyautumn.github.io/brain-atlas/';</script>
-<script type="module" src="anatomy/app.js?v=aliases1"></script>
+<script type="module" src="anatomy/app.js?v=nuclei1"></script>
 <script type="module" src="notes/atlas-integration.js?v=functional2"></script>
 </body></html>

@@ -1,5 +1,6 @@
+import {extendManifest,loadSubregions} from '../anatomy/subregions.js?v=nuclei1';
 import {NAV,pathFor,navigationFor} from '../anatomy/navigation.js?v=epithalamus1';
-import {describe,ATLAS} from '../anatomy/labels.js?v=functional2';
+import {describe,ATLAS} from '../anatomy/labels.js?v=nuclei1';
 import {freshNote,cleanNote,noteURL,structureURL,titleOf,checkImage,packNotes,unpackNotes,LIMITS,validKey} from './model.js?v=epithalamus1';
 import {listNotes,getNote,saveNote,deleteNote,importNotes} from './store.js';
 const $=id=>document.getElementById(id);
@@ -12,7 +13,7 @@ function status(s,error=false){$('saveStatus').textContent=s;$('saveStatus').cla
 function structure(key,fallback=''){
  const [kind,id]=String(key||'').split(':');
  if(kind==='group'&&Object.hasOwn(NAV,id))return {key,label:NAV[id].label,path:pathFor(id)};
- const e=kind==='parcel'&&entries.get(id);if(e)return {key,label:describe(e).full+' · '+ATLAS[e.atlas].name,path:pathFor(navigationFor(e))};
+ const e=kind==='parcel'&&entries.get(id);if(e)return {key,label:describe(e).full+' · '+ATLAS[e.atlas].name,path:pathFor(e.nav||navigationFor(e))};
  return {key,label:fallback||key||'全部结构',path:[]};
 }
 function updateAddress(){history.replaceState(null,'',noteURL(current?.structureKey||scope,current?.id));}
@@ -123,7 +124,7 @@ function bind(){
 }
 async function main(){
  bind();const params=new URL(location.href).searchParams;
- try{const response=await fetch('anatomy/data/manifest.json');if(!response.ok)throw Error('结构索引读取失败。');const manifest=await response.json();entries=new Map(manifest.entries.filter(e=>e.atlas!=='surface').map(e=>[e.id,e]));}
+ try{const response=await fetch('anatomy/data/manifest.json');if(!response.ok)throw Error('结构索引读取失败。');const manifest=await response.json();const extra=await loadSubregions().catch(()=>null);extendManifest(manifest,extra);entries=new Map(manifest.entries.filter(e=>e.atlas!=='surface').map(e=>[e.id,e]));}
  catch(e){message(e.message+' 仍可查看已有笔记。',true);}
  const choices=[...Object.keys(NAV).map(id=>structure('group:'+id)),...entries.keys()].map(s=>typeof s==='string'?structure('parcel:'+s):s).sort((a,b)=>a.label.localeCompare(b.label,'zh-CN'));
  for(const s of choices){const option=el('option',s.label+(s.key.startsWith('group:')?' · 结构':''));option.value=s.key;$('structurePick').append(option);}

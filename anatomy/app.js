@@ -1,14 +1,15 @@
+import {extendManifest,loadSubregions,subregionKnowledge,preferredAtlas} from './subregions.js?v=nuclei1';
 import {knowledgeForEntry,knowledgeForGroup,knowledgeForNetwork,renderKnowledgeCard} from './knowledge.js?v=knowledge1';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {ATLAS,describe} from './labels.js?v=functional2';
+import {ATLAS,describe} from './labels.js?v=nuclei1';
 import {emphasis,showShell} from './visual-state.js?v=functional2';
 import {NAV,pathFor,childrenOf,navigationFor,inGroup,topGroup,navigationText,hierarchyFor} from './navigation.js?v=epithalamus1';
 import {buildEvidenceLayer} from './evidence-layer.js?v=functional2';
 import {createSceneSwitch} from './scene-switch.js';
-import {createSearchIndex,searchAtlas,conceptCoverage} from './search.js?v=aliases1';
+import {createSearchIndex,searchAtlas,conceptCoverage} from './search.js?v=nuclei1';
 import {CATALOG_VERSION,SOURCES} from './structure-catalog.js?v=epithalamus1';
-import {inGeometryGroup,GEOMETRY_LINK_VERSION} from './geometry-links.js?v=epithalamus1';
+import {inGeometryGroup,GEOMETRY_LINK_VERSION} from './geometry-links.js?v=nuclei1';
 import {displayState,isSolid,applySurfaceMode,isOccludedByShell,RENDER_MODE_VERSION} from './render-mode.js?v=multiselect1';
 import {configureAppearance,applyAppearance,isAnatomical,APPEARANCE_VERSION} from './anatomical-appearance.js?v=epithalamus1';
 import {createRegionSelection,SELECTION_VERSION} from './selection.js?v=olfactory1';
@@ -17,6 +18,7 @@ const $=id=>document.getElementById(id);
 const knownKey='brain-atlas-anatomy-known-v1';
 let known=new Set();try{known=new Set(JSON.parse(localStorage.getItem(knownKey)||'[]'));}catch{}
 const state={group:'all',hemi:'both',query:'',knownOnly:false,source:'julich',selected:null,focusKind:'none',colors:false,isolate:false,renderMode:'transparent'};
+let supplementError=false;
 let entries=[],catalog=[],functionalEntries=[],functionalLoadError=false,searchIndex=[],renderer,scene,camera,controls,raycaster,meshes=new Map(),shells=[],dirty=true,loadedFiles=new Map();
 let evidenceLayer=null,evidenceSwitch=null;
 let previousSurfaceMode='transparent',selection;
@@ -57,12 +59,20 @@ function renderNavigation(){
  if(activeId&&!document.activeElement?.dataset.group)$('groupFilters').parentElement.querySelector(`[data-group="${activeId}"]`)?.focus({preventScroll:true});
  $('navHint').textContent='名称、英文或缩写均可搜索；“部分模型”只显示已收录分区，“仅层级”也能点开。';
  setHTML('indexPath',breadcrumbs(state.group));
- $('search3').placeholder='搜索全库：DLPFC、Heschl、VTA、丘脑…';
+ $('search3').placeholder='搜索下丘脑、SCN、VTA…';
  $('atlasSelect').value=state.source;
  $('knownOnly').disabled=!!state.query;
 }
 const isChosen=id=>!embedded&&selection?.has(id);
-const hasPinned=()=>!embedded&&!evidenceLayer&&!!selection?.size;
+// Inspect the current structure without clearing the saved multi-selection.
+let preview=false;
+const hasPinned=()=>!preview&&!embedded&&!evidenceLayer&&!!selection?.size;
+function resetSection(){
+ if($('clipAxis').value!=='none'){$('clipAxis').value='none';updateClip();}
+}
+function selectedModelsView(){
+ preview=false;state.selectionContext=false;updateMaterials();
+}
 const getDisplayState=()=>displayState({...state,selectedIds:hasPinned()?selection.ids:null,networkIds:hasPinned()?selection.networkIds:null},!!scene&&!!hasGeometrySelection());
 function entryButton(e){const chosen=isChosen(e.id)||!hasPinned()&&e.id===state.selected;return `<button class="region-item ${known.has(e.id)?'learned':''} ${chosen?'active':''} ${selection?.networkIds.has(e.id)?'network-chosen':''}" data-id="${e.id}" aria-pressed="${chosen}"><span class="hem">${e.hemisphere==='M'?'中线':e.hemisphere}</span><strong>${escape(e.text.title)}</strong><small>${escape(e.name)} · ${ATLAS[e.atlas].name}</small></button>`;}
 function renderSelection(){
@@ -81,23 +91,23 @@ function renderSelection(){
  for(const id of ['selectionActions','selectionNote','clearSelections'])$(id).hidden=!chosen.length;
  const html=chosen.map(e=>`<li${yellow.has(e.id)?' class="network-selected"':''}><button class="selection-inspect" data-inspect-selection="${e.id}" title="查看脑区详情">${escape(e.text.side+' · '+e.text.title)}<small>${escape(ATLAS[e.atlas].name)}${yellow.has(e.id)?' · '+[...selection.networks].filter(([,ids])=>ids.has(e.id)).map(([name])=>escape(name)).join(' / '):''}</small></button><button class="selection-remove" data-remove-selection="${e.id}" aria-label="取消选择 ${escape(e.text.full+' · '+ATLAS[e.atlas].name)}" title="取消选择">×</button></li>`).join('');
  if($('selectedItems').innerHTML!==html)$('selectedItems').innerHTML=html;
- $('selectionStatus').textContent=functionalLoadError?'网络索引暂未加载，请刷新重试。已保存的选择未被改动。':selection.persistent?'':'浏览器暂不能保存；本页的已选仍然保留，刷新后可能丢失。';
+ $('selectionStatus').textContent=supplementError?'细分图谱索引加载失败，请刷新重试。原有选择未被改动。':functionalLoadError?'网络索引暂未加载，请刷新重试。已保存的选择未被改动。':selection.persistent?'':'浏览器暂不能保存；本页的已选仍然保留，刷新后可能丢失。';
 }
 async function selectNetwork(id){
  if(embedded||!selection||!DISPLAY_PRESETS.some(n=>n.id===id))return;
- clearEvidence();const added=selection.addNetwork(id);state.selectionContext=false;
+ preview=false;state.query='';$('search3').value='';clearEvidence();const added=selection.addNetwork(id);state.selectionContext=false;
  renderList();renderNetworkDetail(DISPLAY_PRESETS.find(n=>n.id===id));toast(added?`已加入 ${id} 的 ${added} 个参考模型，用黄色显示。`:'该组合的参考模型已在已选列表中。');
  if(innerWidth<=1100)$('detail3').classList.add('open');
  await focusSelections();
 }
 function removeNetwork(id){
- if(!selection?.removeNetwork(id))return;
+ if(!selection?.removeNetwork(id))return;preview=false;
  if(!selection.has(state.selected)){state.selected=null;state.focusKind='none';}
  if(!selection.size){state.isolate=false;state.selectionContext=false;}
  renderList();if(!state.selected)groupDetail();$('networkSelect').focus({preventScroll:true});
 }
 function removeSelection(id){
- if(!selection?.remove(id))return;
+ if(!selection?.remove(id))return;preview=false;
  const inspectRemoved=state.selected===id;
  if(inspectRemoved||!selection.size){state.selected=null;state.focusKind='none';}
  if(!selection.size){state.isolate=false;state.selectionContext=false;}
@@ -105,7 +115,7 @@ function removeSelection(id){
  $('selectedItems').querySelector('[data-remove-selection]')?.focus({preventScroll:true});
 }
 function clearSelections(){
- selection?.clear();state.selected=null;state.focusKind='none';state.isolate=false;state.selectionContext=false;
+ preview=false;selection?.clear();state.selected=null;state.focusKind='none';state.isolate=false;state.selectionContext=false;
  renderList();groupDetail();toast('已取消全部选择；学习标记和文献记录保留。');
 }
 async function focusSelections(){
@@ -116,11 +126,12 @@ async function focusSelections(){
 }
 async function addGroupSelection(list){
  if(embedded||!list.length)return;
- const added=selection.add(list.map(e=>e.id));state.selectionContext=false;
+ preview=false;const added=selection.add(list.map(e=>e.id));state.selectionContext=false;
  renderList();toast(added?`已加入 ${added} 个模型；可用 × 逐个取消。`:'这些模型已在已选列表中。');
  await focusSelections();
 }
 function renderList(){
+ $('regionItems').closest('.left').classList.toggle('searching',!!state.query);
  $('learnedCount').textContent=`已学习 ${entries.filter(e=>known.has(e.id)).length}`;
  if(state.query){
   const hits=searchAtlas(state.query,searchIndex),concepts=hits.filter(h=>h.kind==='concept').length,presets=hits.filter(h=>h.kind==='preset').length;
@@ -132,6 +143,12 @@ function renderList(){
   $('regionItems').innerHTML=list.length?list.map(entryButton).join(''):`<p class="empty3">${conceptCoverage(state.group,entries).hasGeometry?'当前显示筛选下没有模型条目。':'此结构暂无三维模型，但从属关系已收录。'}请查看右侧详情或点击上方的下级结构。</p>`;
  }
  renderNavigation();renderSelection();updateMaterials();
+ // Keep the larger supplementary surfaces out of the initial whole-brain download.
+ if(scene&&!state.query&&['allen2020','nsd2020','all'].includes(state.source)){
+  for(const file of new Set(visibleEntries().filter(e=>e.subregion).map(e=>e.file))){
+   if(!loadedFiles.has(file))loadFile(file).catch(()=>toast('细分模型加载失败，重新选择可重试。'));
+  }
+ }
 }
 function hasGeometrySelection(){return hasPinned()||state.focusKind==='entry'&&!!state.selected||state.focusKind==='group'&&state.group!=='all'&&visibleEntries().length>0||state.focusKind==='evidence'&&!!evidenceLayer?.ids.size;}
 function updateMaterials(){
@@ -156,6 +173,9 @@ function updateMaterials(){
   const mat=mesh.material;mat.color.set(style.colour);mat.emissive.set(style.emissive);
   applySurfaceMode(mat,style,state.renderMode);applyAppearance(mat,state.renderMode,e);
   // Network membership remains yellow even when simulated tissue colours are enabled.
+  if(!anatomical&&!pinned&&state.focusKind==='group'&&e.atlas==='nsd2020'&&style.inSelection&&!known.has(e.id)){
+   mat.color.setHSL(((e.label-1)>>1)*.618034%1,.55,.66);
+  }
   if(display.networkIds?.has(e.id)||evidenceLayer?.colors.has(e.id)){mat.color.set(NETWORK_COLOR);mat.emissive.set('#896300');mat.emissiveIntensity=solid?.08:.45;}
   mesh.renderOrder=solid?0:style.order;
  }
@@ -176,8 +196,11 @@ function updateMaterials(){
  if(anatomical){$('selectionSwatch').style.background='#c7b5ab';$('selectionLegend').textContent='解剖外观 · 模拟材质';$('visibilityNote').textContent=(coverage&&!coverage.hasGeometry?'此结构暂无模型。':coverage?.partial?'部分模型，非完整结构边界。':'')+'原图谱表面 · 色泽与细纹为模拟，不增加解剖精度。'+(display.automaticIsolation?'仅显示当前选择；点击“显示全脑”返回。':'选择结构可独立查看。')+(evidenceLayer?'文献对应保留；切回默认显示可查看证据颜色。':'');}
  const yellowCount=pinned?selection.networkIds.size:0;
  $('networkLegend').hidden=!yellowCount&&!evidenceLayer?.colors.size;
- if(pinned){$('stageTitle').textContent=`已选 ${pinned.size} 个图谱模型 · ${yellowCount?[...selection.networks.keys()].join(' / ')+' 黄色参考':'组合展示'}`;$('selectionLegend').textContent=anatomical?'已选脑区 · 模拟材质':'已选脑区';$('selectionSwatch').style.background=yellowCount===pinned.size?NETWORK_COLOR:anatomical?'#c7b5ab':'#39b9ff';$('visibilityNote').textContent=`${display.isolate?'只显示已选脑区':'已选脑区持续高亮，其他结构作为背景'} · 搜索、图谱和侧别筛选不会移除已选。`+(yellowCount?'黄色：网络皮层分区；蓝色：手动选择。':'手动组合不代表已验证的网络或连接。')+(anatomical?'组织色泽为模拟，网络黄色保留。':'');}
- $('focusSelections').disabled=!scene||!pinned;$('isolateSelections').disabled=!scene||!pinned;
+ if(pinned){$('stageTitle').textContent=(state.focusKind==='entry'&&state.selected?(catalog.find(e=>e.id===state.selected)?.text.full||'')+' · ':'')+`已选 ${pinned.size} 个图谱模型 · ${yellowCount?[...selection.networks.keys()].join(' / ')+' 黄色参考':'组合展示'}`;$('selectionLegend').textContent=anatomical?'已选脑区 · 模拟材质':'已选脑区';$('selectionSwatch').style.background=yellowCount===pinned.size?NETWORK_COLOR:anatomical?'#c7b5ab':'#39b9ff';$('visibilityNote').textContent=`${display.isolate?'只显示已选脑区':'已选脑区持续高亮，其他结构作为背景'} · 搜索、图谱和侧别筛选不会移除已选。`+(yellowCount?'黄色：网络皮层分区；蓝色：手动选择。':'手动组合不代表已验证的网络或连接。')+(anatomical?'组织色泽为模拟，网络黄色保留。':'');}
+ if(preview&&selection?.size&&display.isolate){
+  $('visibilityNote').textContent='正在单独查看当前结构 · 已保留 '+selection.size+' 个模型，点「定位全部」返回组合。';
+ }
+ $('focusSelections').disabled=!scene||!selection?.size;$('isolateSelections').disabled=!scene||!selection?.size;
  $('isolateSelections').setAttribute('aria-pressed',String(!!pinned&&display.isolate));$('isolateSelections').textContent=pinned&&display.isolate?'显示背景':'只看已选';
  if(pinned){$('isolate3').title='同时独立显示全部已选脑区';}
  const opacityLabel=$('opacity3').closest('label'),opacityLocked=display.isolate||solid;
@@ -197,7 +220,7 @@ function setRenderMode(mode){
  return true;
 }
 function restoreWholeBrain(){
- state.selectionContext=true;clearEvidence();state.selected=null;state.focusKind='none';state.group='all';state.query='';state.isolate=false;state.knownOnly=false;
+ preview=false;state.selectionContext=true;clearEvidence();state.selected=null;state.focusKind='none';state.group='all';state.query='';state.isolate=false;state.knownOnly=false;
  $('search3').value='';$('knownOnly').setAttribute('aria-pressed','false');$('clipAxis').value='none';
  updateClip();setHemi('both');setView('oblique');
 }
@@ -215,7 +238,7 @@ function focusEntries(unit,includeMarkers=false){
  if(includeMarkers&&evidenceLayer?.markers.length&&state.focusKind!=='entry')bounds.union(evidenceLayer.pointBounds);
  const centre=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()).length();
  const direction=camera.position.clone().sub(controls.target).normalize();
- controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(45,size*1.65));controls.update();dirty=true;
+ controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(15,size*1.65/Math.min(1,camera.aspect)));controls.update();dirty=true;
 }
 function toggleIsolation(value=!getDisplayState().isolate){
  if(hasPinned()){state.isolate=value;state.selectionContext=!value;updateMaterials();if(value)focusUnit();return;}
@@ -223,14 +246,21 @@ function toggleIsolation(value=!getDisplayState().isolate){
  if(value&&(!scene||!hasGeometrySelection())){toast('此条目没有可独立显示的模型');return;}
  state.isolate=value;$('isolate3').checked=value;updateMaterials();if(value)focusUnit();
 }
+function revealDetail(){
+ if(innerWidth<=1100&&!embedded){
+  $('detail3').classList.add('open');
+  if(innerWidth<=720)window.scrollTo(0,0);
+ }
+}
 function groupDetail(){
  const group=state.group!=='all',info=NAV[state.group],list=visibleEntries(),coverage=conceptCoverage(state.group,entries);
  const parent=NAV[info.parent],children=usableChildren(state.group),related=info.related.filter(id=>NAV[id]);
  const links=ids=>ids.map(id=>`<button class="structure-link" data-group="${id}">${escape(NAV[id].label)} <small>${conceptCoverage(id,entries).label}</small></button>`).join('');
  const path=pathFor(state.group).slice(1).map((id,i)=>`<li class="hierarchy-step"><span>${i+1}</span><div><small>${escape(NAV[id].kind)}</small><strong>${escape(NAV[id].label)}</strong></div></li>`).join('');
  const references=[...info.references.map(id=>SOURCES[id]).filter(Boolean),...coverage.references].map(s=>`<a class="source-link" href="${escape(s.url)}" target="_blank" rel="noopener">${escape(s.title)} ↗</a>`).join('');
+ const jumps=state.group==='hypothalamus'?'<section class="subregion-jumps"><h3>直接查看核团</h3>'+links(['hyp_arc','hyp_pvn','hyp_scn','hyp_son','hyp_vmh','hyp_dmh','hyp_lateral','hyp_tmn','medial_preoptic','hyp_aha','hyp_pe','hyp_dpe','hyp_ph','mammillary_body'])+'</section>':'';
  const modelLinks=coverage.hasGeometry?`<details id="linkedModelDetails" class="detail-section"><summary>已关联模型（${coverage.parcels.length} 个条目 · 全部图谱）</summary><p class="micro-note">左右与图谱分别计数。点击任一条目会自动切换来源；不将多套图谱的重叠表面当成一个边界。</p>${coverage.parcels.map(entryButton).join('')}</details>`:'';
- $('detail3').innerHTML=`<div class="detail-label"><span class="eyebrow">STRUCTURE OVERVIEW</span><span class="atlas-badge">${coverage.hasGeometry?coverage.label:'仅层级 · 暂无模型'}</span></div><h2>${escape(info.label)}</h2>${renderKnowledgeCard(knowledgeForGroup(state.group))}<p class="latin3">${escape(info.english)}</p><nav class="detail-path" aria-label="结构归属">${breadcrumbs(state.group)}</nav>${parent?`<div class="direct-parent"><span>直接上级 · ${escape(parent.kind)}</span><strong>${escape(parent.label)}</strong></div>`:''}<section class="detail-section"><h3>这是什么</h3><p>${escape(info.note)}</p>${info.aliases.length?`<p class="micro-note">检索词：${info.aliases.map(escape).join(' / ')}</p>`:''}</section>${path?`<section class="detail-section"><h3>完整从属关系</h3><ol class="hierarchy-list">${path}</ol></section>`:''}<section class="detail-section"><h3>下属结构</h3>${children.length?links(children):'<p>层级库暂无进一步细分。可在左侧查看已收录的图谱条目。</p>'}</section>${related.length?`<section class="detail-section"><h3>相关位置与术语（不是同义词）</h3>${links(related)}</section>`:''}<section class="detail-section"><h3>三维显示范围</h3><p>${coverage.hasGeometry?`全库有 ${coverage.parcels.length} 个关联模型条目，当前显示 ${list.length} 个。大结构的子分区集合不等于完整体积。`:'目前只提供名称与从属关系，不以附近结构或虚构坐标代替。'}</p><p id="geometryCoverageNote" class="micro-note">${escape(coverage.note)}</p></section><button id="addGroupSelection" class="add-selection" ${group&&list.length?'':'disabled'}>加入已选（当前图谱 ${list.length} 个模型）</button><div class="detail-actions"><button id="focusGroup" ${scene&&list.length?'':'disabled'}>定位已收录分区</button><button id="isolateSelected">隐藏其他结构</button></div>${modelLinks}<section class="detail-section"><h3>来源与定义</h3>${references}<a class="source-link" href="anatomy/GEOMETRY-AUDIT.md" target="_blank" rel="noopener">模型关联核对说明 ↗</a><p class="micro-note">这是学习导航，不表示传导顺序或功能因果；跨界定位分组和相关位置已单独注明。层级库不是完整的人脑本体。</p></section>`;
+ $('detail3').innerHTML=`<div class="detail-label"><span class="eyebrow">STRUCTURE OVERVIEW</span><span class="atlas-badge">${coverage.hasGeometry?coverage.label:'仅层级 · 暂无模型'}</span></div><h2>${escape(info.label)}</h2>${jumps}${renderKnowledgeCard(subregionKnowledge(state.group)||knowledgeForGroup(state.group))}<p class="latin3">${escape(info.english)}</p><nav class="detail-path" aria-label="结构归属">${breadcrumbs(state.group)}</nav>${parent?`<div class="direct-parent"><span>直接上级 · ${escape(parent.kind)}</span><strong>${escape(parent.label)}</strong></div>`:''}<section class="detail-section"><h3>这是什么</h3><p>${escape(info.note)}</p>${info.aliases.length?`<p class="micro-note">检索词：${info.aliases.map(escape).join(' / ')}</p>`:''}</section>${path?`<section class="detail-section"><h3>完整从属关系</h3><ol class="hierarchy-list">${path}</ol></section>`:''}<section class="detail-section"><h3>下属结构</h3>${children.length?links(children):'<p>层级库暂无进一步细分。可在左侧查看已收录的图谱条目。</p>'}</section>${related.length?`<section class="detail-section"><h3>相关位置与术语（不是同义词）</h3>${links(related)}</section>`:''}<section class="detail-section"><h3>三维显示范围</h3><p>${coverage.hasGeometry?`全库有 ${coverage.parcels.length} 个关联模型条目，当前显示 ${list.length} 个。大结构的子分区集合不等于完整体积。`:'目前只提供名称与从属关系，不以附近结构或虚构坐标代替。'}</p><p id="geometryCoverageNote" class="micro-note">${escape(coverage.note)}</p></section><button id="addGroupSelection" class="add-selection" ${group&&list.length?'':'disabled'}>加入已选（当前图谱 ${list.length} 个模型）</button><div class="detail-actions"><button id="focusGroup" ${scene&&list.length?'':'disabled'}>定位已收录分区</button><button id="isolateSelected">隐藏其他结构</button></div>${modelLinks}<section class="detail-section"><h3>来源与定义</h3>${references}<a class="source-link" href="anatomy/GEOMETRY-AUDIT.md" target="_blank" rel="noopener">模型关联核对说明 ↗</a><p class="micro-note">这是学习导航，不表示传导顺序或功能因果；跨界定位分组和相关位置已单独注明。层级库不是完整的人脑本体。</p></section>`;
  $('detail3').scrollTop=0;
  $('addGroupSelection').onclick=()=>addGroupSelection(list);
  $('focusGroup').onclick=()=>focusEntries(list);$('isolateSelected').onclick=()=>toggleIsolation();
@@ -244,11 +274,17 @@ async function selectGroup(group){
  state.query='';state.knownOnly=false;state.hemi='both';$('search3').value='';$('knownOnly').setAttribute('aria-pressed','false');
  $('hemiControls').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.hemi==='both'));
  const coverage=conceptCoverage(group,entries);
- if(coverage.preferredSource&&(coverage.preferredSource==='all'||coverage.sources.includes(coverage.preferredSource)))state.source=coverage.preferredSource;
+ preview=!embedded&&group!=='all'&&coverage.hasGeometry&&!!selection.size;
+ if(!embedded&&coverage.hasGeometry)resetSection();
+ const preferred=preferredAtlas(group);
+ if(preferred&&coverage.sources.includes(preferred))state.source=preferred;
+ else if(coverage.preferredSource&&(coverage.preferredSource==='all'||coverage.sources.includes(coverage.preferredSource)))state.source=coverage.preferredSource;
  else if(coverage.hasGeometry&&!coverage.parcels.some(sourceFits))state.source=coverage.sources.includes('julich')||coverage.sources.includes('aal')?'julich':sourceFor(coverage.sources[0]);
- renderList();groupDetail();if(innerWidth<=1100&&!embedded)$('detail3').classList.add('open');
+ if(!embedded&&state.focusKind==='group'&&visibleEntries().some(e=>e.subregion)&&!isSolid(state))state.isolate=true;
+ if(group==='all')state.isolate=false;
+ renderList();groupDetail();revealDetail();
  if(scene&&group!=='all'){
-  try{await Promise.all([...new Set(visibleEntries().map(e=>e.file))].map(loadFile));if(state.group===group&&state.focusKind==='group'&&(state.isolate||isSolid(state)||coverage.includeGroups.length))focusUnit();}
+  try{await Promise.all([...new Set(visibleEntries().map(e=>e.file))].map(loadFile));if(state.group===group&&state.focusKind==='group'&&coverage.hasGeometry&&!embedded)focusUnit();}
   catch{toast('部分模型未加载；从属关系仍可查看。');}
  }
 }
@@ -271,18 +307,24 @@ function renderNetworkDetail(network){
 }
 function renderFunctionalDetail(e){
  const n7=NETWORKS.find(n=>n.scheme===7&&n.code===e.network7),n17=NETWORKS.find(n=>n.scheme===17&&n.code===e.network17);
- $('detail3').innerHTML=`<div class="functional-profile"><div class="detail-label"><span class="eyebrow">FUNCTIONAL PARCEL</span><span class="atlas-badge">Schaefer 2018 · 200</span></div><h2>${escape(e.text.full)}</h2>${renderKnowledgeCard(knowledgeForEntry(e))}<p class="latin3">${escape(e.name)}</p><section class="detail-section"><h3>官方网络归属</h3><p>Yeo 7：${escape(n7.label)}（${escape(e.network7)}）</p><p>Yeo 17：${escape(n17.label)}（${escape(e.network17)}）</p><p class="micro-note">17 网络原名：${escape(e.name17)}。两套标签对应同一个分区。</p></section><div class="detail-actions"><button id="focusSelected">定位放大</button><button id="isolateSelected">隐藏其他结构</button></div><section class="detail-section"><h3>参考坐标 · MNI 毫米</h3><p>${e.center.map((v,i)=>['X','Y','Z'][i]+': '+v.toFixed(1)).join(' · ')}</p><p class="micro-note">表面网格中心，非实验激活峰。${e.voxelCount} 个源体素；原始分辨率 1 mm。</p></section><section class="detail-section"><h3>显示范围与来源</h3><p>${escape(NETWORK_NOTE)}</p><p class="micro-note">功能分区标签是群体参考；中文位置说明来自官方名称，不表示与同名解剖图谱边界完全一致。各图谱的 MNI 模板版本不同，叠加仅作空间参考。</p><a class="source-link" href="${NETWORK_SOURCE}" target="_blank" rel="noopener">官方图谱来源 ↗</a></section></div>`;
+ $('detail3').innerHTML=`<div class="functional-profile"><div class="detail-label"><span class="eyebrow">FUNCTIONAL PARCEL</span><span class="atlas-badge">Schaefer 2018 · 200</span></div><h2>${escape(e.text.full)}</h2>${renderKnowledgeCard(knowledgeForEntry(e)||subregionKnowledge(e.nav)||knowledgeForGroup(e.nav))}<p class="latin3">${escape(e.name)}</p><section class="detail-section"><h3>官方网络归属</h3><p>Yeo 7：${escape(n7.label)}（${escape(e.network7)}）</p><p>Yeo 17：${escape(n17.label)}（${escape(e.network17)}）</p><p class="micro-note">17 网络原名：${escape(e.name17)}。两套标签对应同一个分区。</p></section><div class="detail-actions"><button id="focusSelected">单独放大</button><button id="isolateSelected">隐藏其他结构</button></div><section class="detail-section"><h3>参考坐标 · MNI 毫米</h3><p>${e.center.map((v,i)=>['X','Y','Z'][i]+': '+v.toFixed(1)).join(' · ')}</p><p class="micro-note">表面网格中心，非实验激活峰。${e.voxelCount} 个源体素；原始分辨率 1 mm。</p></section><section class="detail-section"><h3>显示范围与来源</h3><p>${escape(NETWORK_NOTE)}</p><p class="micro-note">功能分区标签是群体参考；中文位置说明来自官方名称，不表示与同名解剖图谱边界完全一致。各图谱的 MNI 模板版本不同，叠加仅作空间参考。</p><a class="source-link" href="${NETWORK_SOURCE}" target="_blank" rel="noopener">官方图谱来源 ↗</a></section></div>`;
  $('detail3').scrollTop=0;
- $('focusSelected').onclick=()=>focus(e);$('isolateSelected').onclick=()=>toggleIsolation();updateMaterials();
+ $('focusSelected').onclick=()=>{
+  if(!embedded&&!evidenceLayer){preview=true;resetSection();state.isolate=true;updateMaterials();}
+  focus(e);
+ };$('isolateSelected').onclick=()=>toggleIsolation();updateMaterials();
 }
 function renderDetail(e){
  if(isFunctional(e)){renderFunctionalDetail(e);return;}
  const a=ATLAS[e.atlas],location=NAV[e.nav],hierarchy=hierarchyFor(e),parent=hierarchy.at(-2);
  const hierarchyRows=hierarchy.slice(1).map((n,i)=>`<li class="hierarchy-step"><span>${i+1}</span><div><small>${escape(n.kind||'图谱分区')}</small><strong>${escape(n.label)}</strong></div></li>`).join('');
- const precise=e.name.includes('Subc')?'此标签是“下托复合体”，不能自动等同于所有论文中的 subiculum；需核对论文采用的亚区定义。':e.name.includes('GapMap')?'图谱未定义范围。':a.description;
- $('detail3').innerHTML=`<div class="detail-label"><span class="eyebrow">REGION PROFILE</span><span class="atlas-badge">${a.name}</span></div><h2>${escape(e.text.title)}</h2>${renderKnowledgeCard(knowledgeForEntry(e))}<p class="latin3">${escape(e.name)}</p><nav class="detail-path" aria-label="脑区完整归属">${entryBreadcrumbs(e)}</nav><div class="direct-parent"><span>直接上级 · ${escape(parent.kind)}</span><strong>${escape(parent.label)}</strong></div><div class="detail-section breadcrumb3">${e.text.side} · ${location.label}<br>${a.type} · 标签 ${e.label}</div><div class="detail-actions"><button id="focusSelected" ${scene?'':'disabled'}>定位放大</button><button class="learn-btn" id="markLearned" aria-pressed="${known.has(e.id)}">${known.has(e.id)?'✓ 已学习':'标记已学习'}</button></div><button id="isolateSelected" class="isolate-action">隐藏其他结构</button><hr class="detail-hr"><section class="detail-section"><h3>解剖从属</h3><ol class="hierarchy-list">${hierarchyRows}</ol><p class="micro-note">这是解剖导航路径，不表示信息传导顺序或功能因果关系。</p></section><section class="detail-section"><h3>这一结构是什么</h3><p>${location.note}</p></section><section class="detail-section"><h3>显示中心 · MNI 毫米</h3><div class="coord-grid">${['X','Y','Z'].map((a,i)=>`<div><span>${a}</span><strong>${e.center[i].toFixed(1)}</strong></div>`).join('')}</div><p class="micro-note" style="margin-top:10px">网格中心，非激活峰。X：左负右正；Y：后负前正；Z：下负上正。</p></section><section class="detail-section"><h3>如何理解这个边界</h3><p>${precise}</p><a class="source-link" href="${a.url}" target="_blank" rel="noopener">查看图谱原始研究 ↗</a></section>`;
+ const precise=e.subregion?a.description:e.name.includes('Subc')?'此标签是“下托复合体”，不能自动等同于所有论文中的 subiculum；需核对论文采用的亚区定义。':e.name.includes('GapMap')?'图谱未定义范围。':a.description;
+ $('detail3').innerHTML=`<div class="detail-label"><span class="eyebrow">REGION PROFILE</span><span class="atlas-badge">${a.name}</span></div><h2>${escape(e.text.title)}</h2>${e.nav==='hypothalamus'?'<button class="add-selection" data-group="hypothalamus">展开下丘脑分区与核团</button>':''}${renderKnowledgeCard(knowledgeForEntry(e)||subregionKnowledge(e.nav)||knowledgeForGroup(e.nav))}<p class="latin3">${escape(e.name)}</p><nav class="detail-path" aria-label="脑区完整归属">${entryBreadcrumbs(e)}</nav><div class="direct-parent"><span>直接上级 · ${escape(parent.kind)}</span><strong>${escape(parent.label)}</strong></div><div class="detail-section breadcrumb3">${e.text.side} · ${location.label}<br>${a.type} · 标签 ${e.label}</div><div class="detail-actions"><button id="focusSelected" ${scene?'':'disabled'}>单独放大</button><button class="learn-btn" id="markLearned" aria-pressed="${known.has(e.id)}">${known.has(e.id)?'✓ 已学习':'标记已学习'}</button></div><button id="isolateSelected" class="isolate-action">隐藏其他结构</button><hr class="detail-hr"><section class="detail-section"><h3>解剖从属</h3><ol class="hierarchy-list">${hierarchyRows}</ol><p class="micro-note">这是解剖导航路径，不表示信息传导顺序或功能因果关系。</p></section><section class="detail-section"><h3>这一结构是什么</h3><p>${location.note}</p></section><section class="detail-section"><h3>显示中心 · MNI 毫米</h3><div class="coord-grid">${['X','Y','Z'].map((a,i)=>`<div><span>${a}</span><strong>${e.center[i].toFixed(1)}</strong></div>`).join('')}</div><p class="micro-note" style="margin-top:10px">网格中心，非激活峰。X：左负右正；Y：后负前正；Z：下负上正。</p></section><section class="detail-section"><h3>如何理解这个边界</h3><p>${precise}</p><a class="source-link" href="${a.url}" target="_blank" rel="noopener">查看图谱原始研究 ↗</a></section>`;
  $('detail3').scrollTop=0;
- $('focusSelected').onclick=()=>focus(e);$('isolateSelected').onclick=()=>toggleIsolation();
+ $('focusSelected').onclick=()=>{
+  if(!embedded&&!evidenceLayer){preview=true;resetSection();state.isolate=true;updateMaterials();}
+  focus(e);
+ };$('isolateSelected').onclick=()=>toggleIsolation();
  $('markLearned').onclick=()=>{
   if(known.has(e.id))known.delete(e.id);else known.add(e.id);
   let saved=true;try{localStorage.setItem(knownKey,JSON.stringify([...known]));}catch{saved=false;}
@@ -292,22 +334,25 @@ function renderDetail(e){
 }
 async function select(id,{zoom=false,reveal=false}={}){
  const e=catalog.find(e=>e.id===id);if(!e)return;
+ preview=false;
+ if(reveal&&e.subregion&&!embedded&&!evidenceLayer&&!isSolid(state))state.isolate=true;
+ if(reveal&&!embedded&&!evidenceLayer)resetSection();
  if(!embedded&&!evidenceLayer){selection.add([id]);state.selectionContext=false;}
  state.selected=id;state.focusKind='entry';
  if(reveal&&isFunctional(e)){state.query='';$('search3').value='';state.knownOnly=false;$('knownOnly').setAttribute('aria-pressed','false');if(state.hemi!=='both'&&state.hemi!==e.hemisphere)setHemi('both');}
  if(reveal&&!isFunctional(e)){state.source=sourceFor(e.atlas);state.group=e.nav;state.query='';$('search3').value='';state.knownOnly=false;$('knownOnly').setAttribute('aria-pressed','false');if(state.hemi!=='both'&&state.hemi!==e.hemisphere)setHemi('both');}
  renderList();renderDetail(e);
- if(innerWidth<=1100&&!embedded)$('detail3').classList.add('open');
+ revealDetail();
  if(!scene)return;
  try{await loadFile(e.file);}catch{toast('这个模型尚未加载成功；名称与从属关系仍可查看。');return;}
  if(state.selected!==id||state.focusKind!=='entry')return;
- if(zoom||isSolid(state)){if(hasPinned())focusUnit();else focus(e);}
+ if(zoom||isSolid(state)){if(hasPinned()&&!e.subregion)focusUnit();else focus(e);}
 }
 function focus(e){
  if(!camera)return;
  const centre=new THREE.Vector3(...e.center);const size=new THREE.Vector3(...e.bounds[1]).sub(new THREE.Vector3(...e.bounds[0])).length();
  const direction=camera.position.clone().sub(controls.target).normalize();
- controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(45,size*2.8));controls.update();dirty=true;
+ controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(15,size*2.1/Math.min(1,camera.aspect)));controls.update();dirty=true;
 }
 function setHemi(hemi){state.hemi=hemi;$('hemiControls').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.hemi===hemi));if(state.focusKind==='entry'&&!isChosen(state.selected)&&!entries.some(e=>e.id===state.selected&&matches(e))){state.selected=null;state.focusKind=state.group==='all'?'none':'group';}renderList();if(state.focusKind!=='entry')groupDetail();}
 function setView(view){
@@ -333,18 +378,37 @@ function setupScene(){
  tick();
  let down=null;
  canvas.addEventListener('pointerdown',e=>down={x:e.clientX,y:e.clientY,time:performance.now()});
- canvas.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<5&&performance.now()-down.time<700){const hit=pick(e);if(hit?.userData.marker){const m=hit.userData.marker;toast(m.name+'：'+m.description);if(window.parent!==window)window.parent.postMessage({type:'brain-atlas-marker',paperId:m.paperId},location.origin);}else if(hit)select(hit.userData.entry.id);}down=null;});
+ canvas.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<5&&performance.now()-down.time<700){const hit=pick(e);if(hit?.userData.marker){const m=hit.userData.marker;toast(m.name+'：'+m.description);if(window.parent!==window)window.parent.postMessage({type:'brain-atlas-marker',paperId:m.paperId},location.origin);}else if(hit){select(hit.userData.entry.id);showDepthChoices();}}down=null;});
  canvas.addEventListener('pointermove',debounce(e=>{if(e.buttons)return;const hit=pick(e);const tip=$('tooltip3');if(hit){tip.textContent=hit.userData.marker?hit.userData.marker.name+' · '+hit.userData.marker.description:hit.userData.entry.text.full;const r=canvas.getBoundingClientRect();tip.style.left=Math.min(e.clientX-r.left+15,r.width-240)+'px';tip.style.top=(e.clientY-r.top+15)+'px';canvas.style.cursor='pointer';}else{tip.textContent='';canvas.style.cursor='grab';}},55));
  canvas.addEventListener('pointerleave',()=>$('tooltip3').textContent='');
  canvas.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-','Home'].includes(e.key)){e.preventDefault();if(e.key==='Home')setView('oblique');else if(e.key==='+'||e.key==='-'){camera.position.sub(controls.target).multiplyScalar(e.key==='+'?.85:1.15).add(controls.target);}else{const offset=camera.position.clone().sub(controls.target),axis=e.key.includes('Left')||e.key.includes('Right')?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0);offset.applyAxisAngle(axis,['ArrowLeft','ArrowUp'].includes(e.key)?.1:-.1);camera.position.copy(controls.target).add(offset);}controls.update();dirty=true;}});
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loadNotice').classList.remove('hidden');$('loadText').textContent='三维显示暂时中断，正在等待浏览器恢复；已有记录保留。';reportSceneError($('loadText').textContent);});
  canvas.addEventListener('webglcontextrestored',()=>{window.brainAtlasError='';$('loadNotice').classList.add('hidden');updateMaterials();updateClip();dirty=true;if(embedded&&window.brainAtlas)window.parent.postMessage({type:'brain-atlas-ready'},location.origin);});
 }
+// One ray can intersect several transparent structures. List each mesh once, front to back.
+let depthChoices=[];
+function showDepthChoices(){
+ const choices=depthChoices;depthChoices=[];
+ if(choices.length<2)return;
+ const box=document.createElement('details');box.className='depth-choices';box.open=true;
+ box.innerHTML='<summary>点击处的结构（由近到远 · '+choices.length+'）</summary>'+
+  choices.map(e=>'<button type="button" data-depth="'+escape(e.id)+'">'+escape(e.text.full)+' <small>'+escape(ATLAS[e.atlas].name)+'</small></button>').join('');
+ box.onclick=event=>{
+  const button=event.target.closest('[data-depth]');if(!button)return;
+  select(button.dataset.depth,{reveal:true,zoom:true});
+  if(!evidenceLayer)$('focusSelected')?.click();
+ };
+ $('detail3').querySelector('h2')?.after(box);
+}
 function pick(ev){
  const r=$('brainCanvas').getBoundingClientRect();cursor.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);raycaster.setFromCamera(cursor,camera);
  const pointHits=raycaster.intersectObjects((evidenceLayer?.group.visible?evidenceLayer.markers:[])||[],false);const pointHit=pointHits.find(h=>$('clipAxis').value==='none'||clip.distanceToPoint(h.point)>=0);if(pointHit)return pointHit.object;
  const hits=raycaster.intersectObjects([...meshes.values()].filter(m=>m.visible),false);
- const hit=hits.find(h=>$('clipAxis').value==='none'||clip.distanceToPoint(h.point)>=0);
+ const visible=hits.filter(h=>$('clipAxis').value==='none'||clip.distanceToPoint(h.point)>=0);
+ const hit=visible[0];
+ if(ev.type==='pointerup'&&!isSolid(state)&&!embedded&&!evidenceLayer){
+  depthChoices=[...new Set(visible.map(h=>h.object.userData.entry))];
+ }
  if(!hit)return;
  if(isSolid(state)){
   const shellHit=raycaster.intersectObjects(shells.filter(m=>m.visible),false).find(h=>$('clipAxis').value==='none'||clip.distanceToPoint(h.point)>=0);
@@ -378,7 +442,7 @@ function bindUI(){
  $('solidMode').onclick=()=>setRenderMode(state.renderMode==='solid'?'transparent':'solid');
  $('anatomicalMode').onclick=()=>setRenderMode(isAnatomical(state)?previousSurfaceMode:'anatomical');
  $('showWholeBrain').onclick=restoreWholeBrain;
- $('clearSelections').onclick=clearSelections;$('focusSelections').onclick=focusSelections;$('isolateSelections').onclick=()=>toggleIsolation();
+ $('clearSelections').onclick=clearSelections;$('focusSelections').onclick=()=>{selectedModelsView();focusSelections();};$('isolateSelections').onclick=()=>{const inspect=preview;selectedModelsView();toggleIsolation(inspect||!getDisplayState().isolate);};
  $('networkSelect').onchange=()=>{const id=$('networkSelect').value;$('networkSelect').value='';selectNetwork(id);};
  $('selectedNetworks').onclick=event=>{const b=event.target.closest('[data-remove-network]');if(b)removeNetwork(b.dataset.removeNetwork);};
  $('selectedItems').onclick=event=>{const remove=event.target.closest('[data-remove-selection]'),inspect=event.target.closest('[data-inspect-selection]');if(remove)removeSelection(remove.dataset.removeSelection);else if(inspect)select(inspect.dataset.inspectSelection,{reveal:true,zoom:true});};
@@ -388,15 +452,32 @@ function bindUI(){
  $('regionItems').onclick=openResult;$('detail3').addEventListener('click',openResult);
  $('search3').addEventListener('input',debounce(()=>{state.query=$('search3').value.trim();renderList();},120));
  $('knownOnly').onclick=()=>{state.knownOnly=!state.knownOnly;$('knownOnly').setAttribute('aria-pressed','false');$('knownOnly').setAttribute('aria-pressed',String(state.knownOnly));renderList();if(state.focusKind!=='entry')groupDetail();};
- $('atlasSelect').onchange=()=>{state.source=$('atlasSelect').value;state.group='all';state.selected=null;state.focusKind='none';renderList();groupDetail();toast('已切换三维显示图谱；搜索仍覆盖全库。');};
+ $('atlasSelect').onchange=async()=>{
+  state.source=$('atlasSelect').value;
+  const keep=state.group!=='all'&&conceptCoverage(state.group,entries).parcels.some(sourceFits);
+  if(!keep){state.group='all';preview=false;}
+  state.selected=null;state.focusKind=keep?'group':'none';
+  renderList();groupDetail();
+  if(scene&&keep){
+   const group=state.group;
+   await Promise.allSettled([...new Set(visibleEntries().map(e=>e.file))].map(loadFile));
+   if(state.group===group&&state.focusKind==='group')focusUnit();
+  }
+  toast('已切换三维显示图谱；搜索仍覆盖全库。');
+ };
  $('hemiControls').onclick=e=>{if(e.target.dataset.hemi)setHemi(e.target.dataset.hemi);};
  $('viewControls').onclick=e=>{if(e.target.dataset.view)setView(e.target.dataset.view);};
- $('resetView').onclick=()=>{state.selectionContext=true;if(!embedded)clearEvidence();state.selected=null;state.focusKind=evidenceLayer?'evidence':'none';state.group='all';state.query='';state.isolate=false;state.knownOnly=false;$('knownOnly').setAttribute('aria-pressed','false');$('search3').value='';$('isolate3').checked=false;$('clipAxis').value='none';updateClip();$('opacity3').value=18;$('opacityOut').textContent='18%';setHemi('both');setView('oblique');};
+ $('resetView').onclick=()=>{preview=false;state.selectionContext=true;if(!embedded)clearEvidence();state.selected=null;state.focusKind=evidenceLayer?'evidence':'none';state.group='all';state.query='';state.isolate=false;state.knownOnly=false;$('knownOnly').setAttribute('aria-pressed','false');$('search3').value='';$('isolate3').checked=false;$('clipAxis').value='none';updateClip();$('opacity3').value=18;$('opacityOut').textContent='18%';setHemi('both');setView('oblique');};
  $('opacity3').oninput=()=>{$('opacityOut').textContent=$('opacity3').value+'%';updateMaterials();};
  $('clipAxis').onchange=updateClip;$('clipDepth').oninput=updateClip;
  $('regionColors').onchange=()=>{state.colors=$('regionColors').checked;updateMaterials();};
  $('isolate3').onchange=()=>toggleIsolation($('isolate3').checked);
- $('openDetail').onclick=()=>$('detail3').classList.toggle('open');
+ $('openDetail').onclick=()=>{
+  const panel=$('detail3');
+  if(innerWidth<=720){
+   panel.classList.add('open');panel.scrollIntoView({block:'start'});
+  }else panel.classList.toggle('open');
+ };
  $('sourcesBtn').onclick=()=>$('sourcesDialog').showModal();$('closeSources').onclick=()=>$('sourcesDialog').close();
  $('sourcesDialog').onclick=e=>{if(e.target===$('sourcesDialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}};
 }
@@ -435,10 +516,15 @@ function markEvidenceLearned(ids){for(const id of ids)if(entries.some(e=>e.id===
 async function main(){
  try{
   bindUI();
-  const [r,fr]=await Promise.all([fetch(new URL('data/manifest.json',import.meta.url)),fetch(new URL('data/functional-manifest.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Functional index');return r.json();}).catch(()=>{functionalLoadError=true;return {entries:[]};})]);if(!r.ok)throw Error('索引读取失败');manifest=await r.json();
-  entries=manifest.entries.filter(e=>e.atlas!=='surface');for(const e of entries){e.nav=navigationFor(e);e.text=describe(e);e.text.search+=' '+navigationText(e).toLowerCase();}
+  const [extra,r,fr]=await Promise.all([embedded?null:loadSubregions().catch(err=>{supplementError=true;console.warn('Subregion index unavailable',err);return null;}),fetch(new URL('data/manifest.json',import.meta.url)),fetch(new URL('data/functional-manifest.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Functional index');return r.json();}).catch(()=>{functionalLoadError=true;return {entries:[]};})]);if(!r.ok)throw Error('索引读取失败');manifest=await r.json();
+  if(extra){
+   extendManifest(manifest,extra);
+  }else{
+   $('atlasSelect').querySelector('[value="nsd2020"]').disabled=true;
+  }
+  entries=manifest.entries.filter(e=>e.atlas!=='surface');for(const e of entries){e.nav??=navigationFor(e);e.text=describe(e);e.text.search+=' '+navigationText(e).toLowerCase();}
   functionalEntries=fr.entries;for(const e of functionalEntries)e.text=describeFunctional(e);catalog=[...entries,...functionalEntries];
-  let storage;try{storage=embedded?null:localStorage;if(functionalLoadError&&storage){const original=storage;storage={getItem:k=>original.getItem(k),setItem(){throw Error('Network index unavailable');}};}}catch{}
+  let storage;try{storage=embedded?null:localStorage;if((functionalLoadError||supplementError)&&storage){const original=storage;storage={getItem:k=>original.getItem(k),setItem(){throw Error('Network index unavailable');}};}}catch{}
   selection=createRegionSelection(catalog,storage);
   const requestedNetwork=new URLSearchParams(location.search).get('network');
   if(!embedded&&DISPLAY_PRESETS.some(n=>n.id===requestedNetwork)){selection.addNetwork(requestedNetwork);const url=new URL(location.href);url.searchParams.delete('network');history.replaceState(null,'',url.pathname+url.search+url.hash);}
@@ -455,9 +541,10 @@ async function main(){
   renderList();if(state.focusKind==='entry')renderDetail(catalog.find(e=>e.id===state.selected));else groupDetail();$('loadNotice').classList.add('hidden');window.atlasReady=true;
   if(embedded)window.parent.postMessage({type:'brain-atlas-ready'},location.origin);
   if(selection.size&&!embedded)await focusSelections();
-  let done=manifest.files.filter(f=>loadedFiles.has(f.name)).length,failures=0;
-  const queue=manifest.files.map(f=>f.name).filter(f=>!loadedFiles.has(f));
-  async function worker(){while(queue.length){const file=queue.shift();try{await loadFile(file);}catch(e){failures++;console.warn('Atlas file unavailable',file,e.message);}done++;$('modelStatus').textContent=`解剖数据 ${Math.round(done/manifest.files.length*100)}%`;}}
+  const baseFiles=manifest.files.filter(f=>!extra?.files.includes(f));
+  let done=baseFiles.filter(f=>loadedFiles.has(f.name)).length,failures=0;
+  const queue=baseFiles.map(f=>f.name).filter(f=>!loadedFiles.has(f));
+  async function worker(){while(queue.length){const file=queue.shift();try{await loadFile(file);}catch(e){failures++;console.warn('Atlas file unavailable',file,e.message);}done++;$('modelStatus').textContent=`解剖数据 ${Math.round(done/baseFiles.length*100)}%`;}}
   await Promise.all([worker(),worker(),worker(),worker()]);
   $('modelStatus').textContent=failures?`${failures} 组模型未加载 · 层级仍可查`:`${entries.length} 个模型条目 · ${Object.keys(NAV).length-1} 个层级节点`;
  }catch(e){console.error(e);$('loadNotice').classList.remove('hidden');$('loadText').textContent='图谱索引加载失败：'+e.message+'。请刷新重试；已有学习和文献记录不会被删除。';reportSceneError($('loadText').textContent);$('loadNotice').querySelector('.loading-line')?.remove();}

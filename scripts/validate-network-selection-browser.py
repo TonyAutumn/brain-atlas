@@ -20,7 +20,7 @@ def yellow(page,ids):
 
 def run():
     entries=json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries']
-    count=sum(e['atlas']!='surface' for e in entries)
+    count=len(json.loads((ROOT/'anatomy/data/subregions.json').read_text(encoding='utf8'))['entries'])+sum(e['atlas']!='surface' for e in entries)
     functional=json.loads((ROOT/'anatomy/data/functional-manifest.json').read_text())['entries']
     ids=[e['id'] for e in functional if e['network7']=='Default']
     assert len(ids)==46,ids

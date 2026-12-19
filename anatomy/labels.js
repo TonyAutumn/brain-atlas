@@ -13,7 +13,7 @@ const AREAS={PostCG:'中央后回',PostCS:'中央后沟',PreCG:'中央前回',LO
 const CIT={'Putamen':'壳核','Caudate':'尾状核','Nucleus Accumbens':'伏隔核','Extended Amygdala':'扩展杏仁核','Globus Pallidus externa':'苍白球外侧部','Globus Pallidus interna':'苍白球内侧部','Substantia Nigra pars compacta':'黑质致密部','Red Nucleus':'红核','Substantia-Nigra-pars-reticulata':'黑质网状部','Parabrachial Pigmented':'臂旁色素核','Ventral Tegmental Area':'腹侧被盖区（VTA）','Ventral Pallidum':'腹侧苍白球','Habenular Nucleus':'缰核','Hypothalamus':'下丘脑','Mammillary Nucleus':'乳头核','Subthalamic Nucleus':'丘脑底核'};
 export function describe(e){
  const s=e.name.trim(),side={L:'左侧',R:'右侧',M:'中线'}[e.hemisphere]||'';
- let title=SPECIAL[s];
+ let title=e.localTitle||SPECIAL[s];
  if(e.atlas==='cit168')title=CIT[s.slice(2).trim()]||s.slice(2);
  if(!title&&e.category==='thalamus'){const code=s.split(' ')[0];if(THAL[code])title='丘脑'+THAL[code];}
  if(!title&&e.atlas==='aal')title=s.replace(/Cerebelum|Cerebellum/g,'小脑').replace('Vermis','小脑蚓部').replace(/_[LR]$/,'').replaceAll('_',' ');

@@ -33,7 +33,7 @@ def run():
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(url)
             page.wait_for_function('() => window.atlasReady === true',timeout=60000)
-            count=sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
+            count=len(json.loads((ROOT/'anatomy/data/subregions.json').read_text(encoding='utf8'))['entries'])+sum(e['atlas']!='surface' for e in json.loads((ROOT/'anatomy/data/manifest.json').read_text())['entries'])
             expect(page.locator('#modelStatus')).to_contain_text(f'{count} 个模型条目',timeout=60000)
             original=snapshot(page)
             assert original['mode']=='transparent' and not original['isolated']
@@ -81,7 +81,7 @@ def run():
             assert_opaque(s['visibleModels'])
             page.locator('#regionColors').check();assert_opaque(snapshot(page)['visibleModels'])
             # Empty concepts must not leave the previously selected solid model on screen.
-            search_open(page,'tectum','[data-group="tectum"]')
+            search_open(page,'LHb','[data-group="lateral_habenula"]')
             s=snapshot(page);assert s['visibleModels']==[] and not s['isolated']
             expect(page.locator('#focusGroup')).to_be_disabled();expect(page.locator('#geometryCoverageNote')).to_be_visible()
             page.locator('#showWholeBrain').click()
