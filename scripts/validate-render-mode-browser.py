@@ -51,7 +51,9 @@ def run():
             assert [m['id'] for m in s['visibleModels']]==['cit-21'];assert_opaque(s['visibleModels'])
             page.locator('#solidMode').click()
             s=snapshot(page);assert s['selected']=='cit-21' and not s['isolated']
-            assert len(s['visibleModels'])==2 and len(s['visibleShells'])==2
+            assert len(s['visibleModels'])>400 and len(s['visibleShells'])==2
+            assert page.evaluate('brainAtlas.getHighlightedModelIds()')==['cit-21']
+            assert s['cameraDistance']>=300
             assert all(m['transparent'] and m['opacity']==.37 for m in s['visibleShells'])
             # Explicit manual isolation survives a round trip between surface modes.
             page.locator('#isolate3').check();page.locator('#solidMode').click();page.locator('#solidMode').click()

@@ -62,7 +62,7 @@ def run() -> None:
             if os.environ.get("REQUIRE_WEBGL") == "1":
                 expect(page.locator("#focusGroup")).to_be_enabled()
                 expect(page.locator("#isolate3")).to_be_enabled()
-                page.wait_for_function("brainAtlas.getVisibleModelIds().length === 4")
+                page.wait_for_function("brainAtlas.getHighlightedModelIds().length === 4")
             expect(page.locator("#detail3 .coord-grid")).to_have_count(0)
             assert page.evaluate("window.brainAtlas.getSelection()") is None
             page.locator('#detail3 .structure-link[data-group="superior_colliculus"]').click()

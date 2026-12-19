@@ -1,3 +1,4 @@
+import {createLocator,comparisons} from './context.js?v=whole2';
 import {extendManifest,loadSubregions,subregionKnowledge,preferredAtlas} from './subregions.js?v=nuclei1';
 import {knowledgeForEntry,knowledgeForGroup,knowledgeForNetwork,renderKnowledgeCard} from './knowledge.js?v=knowledge1';
 import * as THREE from './vendor/three.module.js';
@@ -65,7 +66,58 @@ function renderNavigation(){
 }
 const isChosen=id=>!embedded&&selection?.has(id);
 // Inspect the current structure without clearing the saved multi-selection.
-let preview=false;
+let preview=false,locator=null,comparison=null;
+const wholeContext=()=>!embedded&&!evidenceLayer&&!isSolid(state)&&!state.isolate;
+const sideFits=e=>state.hemi==='both'||e.hemisphere==='M'||state.hemi===e.hemisphere;
+function setComparisonPanel(group,entry=null){
+ comparison=null;
+ if(!scene||embedded||evidenceLayer||!NAV[group])return;
+ const rows=comparisons(group,NAV).map(r=>{
+  const all=conceptCoverage(r.id,entries).parcels;
+  const source=preferredAtlas(r.id)||all.find(e=>e.atlas==='julich')?.atlas||all[0]?.atlas;
+  const parcels=all.filter(e=>e.atlas===source&&(!entry||entry.hemisphere==='M'||e.hemisphere==='M'||entry.hemisphere===e.hemisphere));
+  return {...r,parcels};
+ }).filter(row=>row.parcels.length);
+ if(!rows.length)return;
+ const box=document.createElement('section');
+ box.className='context-links';
+ box.innerHTML='<h3>在全脑中对照</h3><div class="compare-row">'+rows.map(r=>'<button type="button" aria-pressed="false" data-compare="'+r.id+'">'+escape(NAV[r.id].label)+'</button>').join('')+'</div><p role="status"></p>';
+ $('detail3').querySelector('.region-knowledge, .subregion-jumps, .latin3')?.after(box);
+ const status=box.querySelector('p');
+ box.onclick=async event=>{
+  const button=event.target.closest('[data-compare]');if(!button)return;
+  const row=rows.find(r=>r.id===button.dataset.compare);
+  comparison=comparison===row?null:row;
+  for(const b of box.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===button&&!!comparison));
+  status.textContent='';
+  if(!comparison){updateMaterials();return;}
+  if(isSolid(state))setRenderMode('transparent');
+  state.isolate=false;resetSection();frameBrain();
+  status.innerHTML=escape(row.text)+(row.url?' <a target="_blank" rel="noopener" href="'+row.url+'">来源 ↗</a><br>虚线只示意区域关系，不代表人脑实测纤维走向。':'');
+  updateMaterials();
+  try{await Promise.all([...new Set(row.parcels.map(e=>e.file))].map(loadFile));}
+  catch{if(comparison===row)status.textContent='对照结构尚未加载完成，点击可重试。';}
+ };
+}
+function locationFor(list,name){
+ // Anchor to an actual parcel, on the visible hemisphere, never to empty midline space.
+ const e=list.reduce((a,b)=>a.vertices>=b.vertices?a:b);
+ return {point:new THREE.Vector3(...e.center),name};
+}
+function updateLocator(){
+ if(!locator)return;
+ const items=[];
+ if(wholeContext()){
+  const active=catalog.filter(e=>meshes.get(e.id)?.visible&&(
+    state.focusKind==='entry'?e.id===state.selected:state.focusKind==='group'&&matches(e)));
+  if(active.length&&active.length<=90){
+   items.push(locationFor(active,state.focusKind==='entry'?active[0].text.full:NAV[state.group].label));
+   const other=comparison?.parcels.filter(e=>sideFits(e)&&meshes.get(e.id)?.visible);
+   if(other?.length)items.push(locationFor(other,NAV[comparison.id].label));
+  }
+ }
+ locator.set(items,!!comparison?.url);
+}
 const hasPinned=()=>!preview&&!embedded&&!evidenceLayer&&!!selection?.size;
 function resetSection(){
  if($('clipAxis').value!=='none'){$('clipAxis').value='none';updateClip();}
@@ -95,7 +147,7 @@ function renderSelection(){
 }
 async function selectNetwork(id){
  if(embedded||!selection||!DISPLAY_PRESETS.some(n=>n.id===id))return;
- preview=false;state.query='';$('search3').value='';clearEvidence();const added=selection.addNetwork(id);state.selectionContext=false;
+ comparison=null;preview=false;state.query='';$('search3').value='';clearEvidence();const added=selection.addNetwork(id);state.selectionContext=false;
  renderList();renderNetworkDetail(DISPLAY_PRESETS.find(n=>n.id===id));toast(added?`已加入 ${id} 的 ${added} 个参考模型，用黄色显示。`:'该组合的参考模型已在已选列表中。');
  if(innerWidth<=1100)$('detail3').classList.add('open');
  await focusSelections();
@@ -103,25 +155,25 @@ async function selectNetwork(id){
 function removeNetwork(id){
  if(!selection?.removeNetwork(id))return;preview=false;
  if(!selection.has(state.selected)){state.selected=null;state.focusKind='none';}
- if(!selection.size){state.isolate=false;state.selectionContext=false;}
+ if(!selection.size){state.isolate=false;state.selectionContext=false;if(wholeContext()&&!contextFrame)frameBrain();}
  renderList();if(!state.selected)groupDetail();$('networkSelect').focus({preventScroll:true});
 }
 function removeSelection(id){
  if(!selection?.remove(id))return;preview=false;
  const inspectRemoved=state.selected===id;
  if(inspectRemoved||!selection.size){state.selected=null;state.focusKind='none';}
- if(!selection.size){state.isolate=false;state.selectionContext=false;}
+ if(!selection.size){state.isolate=false;state.selectionContext=false;if(wholeContext()&&!contextFrame)frameBrain();}
  renderList();if(inspectRemoved||!selection.size)groupDetail();
  $('selectedItems').querySelector('[data-remove-selection]')?.focus({preventScroll:true});
 }
 function clearSelections(){
  preview=false;selection?.clear();state.selected=null;state.focusKind='none';state.isolate=false;state.selectionContext=false;
- renderList();groupDetail();toast('已取消全部选择；学习标记和文献记录保留。');
+ if(wholeContext()&&!contextFrame)frameBrain();renderList();groupDetail();toast('已取消全部选择；学习标记和文献记录保留。');
 }
-async function focusSelections(){
+async function focusSelections(zoom=false){
  if(!scene||!hasPinned())return;
  const result=await Promise.allSettled([...new Set(currentUnit().map(e=>e.file))].map(loadFile));
- if(hasPinned())focusUnit();
+ if(hasPinned()&&(zoom||getDisplayState().isolate))focusUnit();
  if(result.some(r=>r.status==='rejected'))toast('部分模型尚未加载，已选仍保留；可再次点击“定位全部”重试。');
 }
 async function addGroupSelection(list){
@@ -153,8 +205,16 @@ function renderList(){
 function hasGeometrySelection(){return hasPinned()||state.focusKind==='entry'&&!!state.selected||state.focusKind==='group'&&state.group!=='all'&&visibleEntries().length>0||state.focusKind==='evidence'&&!!evidenceLayer?.ids.size;}
 function updateMaterials(){
  const hasSelection=!!scene&&!!hasGeometrySelection();
- if(!hasSelection)state.isolate=false;
+ if(!hasSelection){state.isolate=false;if(wholeContext()&&!contextFrame)frameBrain();}
  const display=getDisplayState(),solid=isSolid(state),anatomical=isAnatomical(state),pinned=hasPinned()?selection.ids:null;
+ const context=wholeContext(),retained=context&&preview?selection.ids:null;
+ const priorNetworks=retained?selection.networkIds:null;
+ const compareIds=new Set(context&&comparison?comparison.parcels.filter(sideFits).map(e=>e.id):[]);
+ const showingTarget=state.focusKind==='entry'||state.focusKind==='group'||!!pinned;
+ const regionView=context&&(showingTarget||state.source!=='julich'||state.group!=='all');
+ const primaryBackground=e=>['julich','aal','cit168'].includes(e.atlas);
+ const sameAtlas=e=>e.atlas==='nsd2020'&&state.source==='nsd2020';
+
  $('solidMode').disabled=!scene;$('solidMode').setAttribute('aria-pressed',String(state.renderMode==='solid'));
  $('solidMode').textContent=state.renderMode==='solid'?'实体模型：开':'实体模型：关';
  $('anatomicalMode').disabled=!scene;$('anatomicalMode').setAttribute('aria-pressed',String(anatomical));
@@ -170,15 +230,38 @@ function updateMaterials(){
   mesh.visible=display.isolate&&state.focusKind==='entry'?style.inSelection:matches(e)&&(!display.isolate||style.inSelection);
   if(pinned)mesh.visible=pinned.has(e.id)||!display.isolate&&matches(e);
   if(evidenceLayer)mesh.visible=(display.isolate&&state.focusKind==='entry'?e.id===state.selected:evidenceLayer.ids.has(e.id))&&(state.hemi==='both'||e.hemisphere===state.hemi||e.hemisphere==='M');
+  mesh.userData.highlighted=mesh.visible&&style.inSelection;
+  mesh.userData.background=false;
+  if(regionView){
+   const focus=mesh.userData.highlighted;
+   const keep=retained?.has(e.id),partner=compareIds.has(e.id);
+   const nearby=sideFits(e)&&(primaryBackground(e)||sameAtlas(e));
+   if(!focus&&(keep||partner)){
+    mesh.visible=true;
+    const colour=priorNetworks?.has(e.id)?NETWORK_COLOR:partner?'#48e5ad':'#39b9ff';
+    Object.assign(style,{colour,opacity:partner?.95:.76,emissive:colour,emissiveIntensity:.26,depthWrite:false,depthTest:false,order:7});
+   }else if(!focus&&(mesh.visible||nearby)){
+    mesh.visible=true;mesh.userData.background=true;
+    const deep=e.category!=='cortex'&&e.atlas!=='aal';
+    const active=showingTarget&&hasSelection;
+    const alpha=active?(sameAtlas(e)?.12:deep?.055:.018):(deep?.14:.046);
+    const colour=known.has(e.id)?'#1675b2':state.colors&&e.color?'rgb('+e.color.join(',')+')':deep?'#9cacc5':'#a3b2c7';
+    Object.assign(style,{colour,opacity:known.has(e.id)?.32:alpha,emissive:'#000000',emissiveIntensity:0,depthWrite:false,depthTest:true,order:0});
+   }else if(focus){
+    Object.assign(style,{opacity:.98,depthTest:false,depthWrite:false,order:state.selected===e.id?13:10});
+    if(state.focusKind==='group'&&!state.colors)Object.assign(style,{colour:'#39b9ff',emissive:'#0877b5',emissiveIntensity:.52});
+   }
+  }
   const mat=mesh.material;mat.color.set(style.colour);mat.emissive.set(style.emissive);
   applySurfaceMode(mat,style,state.renderMode);applyAppearance(mat,state.renderMode,e);
   // Network membership remains yellow even when simulated tissue colours are enabled.
-  if(!anatomical&&!pinned&&state.focusKind==='group'&&e.atlas==='nsd2020'&&style.inSelection&&!known.has(e.id)){
+  if(!anatomical&&!pinned&&state.focusKind==='group'&&e.atlas==='nsd2020'&&style.inSelection&&!known.has(e.id)&&(!context||state.colors)){
    mat.color.setHSL(((e.label-1)>>1)*.618034%1,.55,.66);
   }
   if(display.networkIds?.has(e.id)||evidenceLayer?.colors.has(e.id)){mat.color.set(NETWORK_COLOR);mat.emissive.set('#896300');mat.emissiveIntensity=solid?.08:.45;}
   mesh.renderOrder=solid?0:style.order;
  }
+ updateLocator();
  const opacity=Number($('opacity3').value)/100;
  shells.forEach(m=>{
   m.visible=showShell(display,m.userData.entry.hemisphere,solid?1:opacity);
@@ -206,6 +289,11 @@ function updateMaterials(){
  const opacityLabel=$('opacity3').closest('label'),opacityLocked=display.isolate||solid;
  $('opacity3').disabled=opacityLocked;opacityLabel.classList.toggle('control-muted',opacityLocked);
  $('opacityOut').textContent=display.isolate?'隐藏':solid?'不透明':$('opacity3').value+'%';
+ if(context&&hasSelection){
+  if(!pinned&&!state.colors)$('selectionSwatch').style.background='#39b9ff';
+  if(comparison)$('visibilityNote').textContent=comparison.url?'绿色为对照脑区 · 虚线示意文献关系，非实测纤维。':'绿色为位置对照 · 空间邻近不表示存在连接。';
+  else if(!pinned)$('visibilityNote').textContent=(coverage?.partial?'部分模型 · 非完整结构边界。':'')+'在全脑中定位 · 可旋转或剖切查看周围结构。';
+ }
  const isolateButton=$('isolateSelected');
  if(isolateButton){isolateButton.disabled=!hasSelection;isolateButton.textContent=display.automaticIsolation?'显示全脑':display.isolate?'恢复其他结构':'隐藏其他结构';isolateButton.setAttribute('aria-pressed',String(display.isolate));}
  dirty=true;
@@ -215,18 +303,23 @@ function setRenderMode(mode){
  if(!scene){toast('三维暂不可用；结构层级与笔记仍可使用。');return false;}
  if(mode==='anatomical'&&state.renderMode!=='anatomical')previousSurfaceMode=state.renderMode;
  state.renderMode=mode;if(mode!=='transparent')state.selectionContext=false;updateMaterials();
- if(isSolid(state)&&hasGeometrySelection())focusUnit();
+ if(isSolid(state)&&hasGeometrySelection())focusUnit();else if(wholeContext())frameBrain();
  toast(isAnatomical(state)?'已切换解剖外观；色泽与细纹为模拟，模型边界来自原图谱。':isSolid(state)?'已切换实体模型；选中结构会自动隐藏其它部分。':'已恢复透明显示。');
  return true;
 }
 function restoreWholeBrain(){
+ if(scene&&!embedded&&!evidenceLayer&&!isSolid(state)){
+  state.isolate=false;state.selectionContext=true;
+  if(state.focusKind!=='group')preview=false;
+  resetSection();$('opacity3').value=Number($('opacity3').value)||18;setHemi('both');frameBrain();return;
+ }
  preview=false;state.selectionContext=true;clearEvidence();state.selected=null;state.focusKind='none';state.group='all';state.query='';state.isolate=false;state.knownOnly=false;
  $('search3').value='';$('knownOnly').setAttribute('aria-pressed','false');$('clipAxis').value='none';
  updateClip();setHemi('both');setView('oblique');
 }
 function renderSnapshot(){
  const fields=m=>({id:m.userData.entry.id,opacity:m.material.opacity,transparent:m.material.transparent,depthWrite:m.material.depthWrite,depthTest:m.material.depthTest,appearanceMix:m.material.userData.tissueMix?.value||0,colour:m.material.color.getHexString()});
- return {mode:state.renderMode,isolated:getDisplayState().isolate,selectedIds:selection?[...selection.ids]:[],networkIds:selection?[...selection.networkIds]:[],selected:state.selected,group:state.group,
+ return {cameraDistance:camera?.position.distanceTo(controls.target),comparison:comparison?.id||null,mode:state.renderMode,isolated:getDisplayState().isolate,selectedIds:selection?[...selection.ids]:[],networkIds:selection?[...selection.networkIds]:[],selected:state.selected,group:state.group,
   visibleModels:[...meshes.values()].filter(m=>m.visible).map(fields),visibleShells:shells.filter(m=>m.visible).map(fields)};
 }
 function currentUnit(){if(hasPinned())return catalog.filter(e=>selection.has(e.id));return state.focusKind==='entry'?catalog.filter(e=>e.id===state.selected):evidenceLayer?catalog.filter(e=>evidenceLayer.ids.has(e.id)):visibleEntries();}
@@ -238,13 +331,14 @@ function focusEntries(unit,includeMarkers=false){
  if(includeMarkers&&evidenceLayer?.markers.length&&state.focusKind!=='entry')bounds.union(evidenceLayer.pointBounds);
  const centre=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()).length();
  const direction=camera.position.clone().sub(controls.target).normalize();
- controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(15,size*1.65/Math.min(1,camera.aspect)));controls.update();dirty=true;
+ contextFrame=false;adjustProjection();controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(15,size*1.65/Math.min(1,camera.aspect)));controls.update();dirty=true;
 }
 function toggleIsolation(value=!getDisplayState().isolate){
- if(hasPinned()){state.isolate=value;state.selectionContext=!value;updateMaterials();if(value)focusUnit();return;}
+ if(!value&&preview&&state.focusKind==='entry')preview=false;
+ if(hasPinned()){state.isolate=value;state.selectionContext=!value;updateMaterials();if(value)focusUnit();else frameBrain();return;}
  if(!value&&getDisplayState().automaticIsolation){restoreWholeBrain();return;}
  if(value&&(!scene||!hasGeometrySelection())){toast('此条目没有可独立显示的模型');return;}
- state.isolate=value;$('isolate3').checked=value;updateMaterials();if(value)focusUnit();
+ state.isolate=value;$('isolate3').checked=value;updateMaterials();if(value)focusUnit();else frameBrain();
 }
 function revealDetail(){
  if(innerWidth<=1100&&!embedded){
@@ -262,6 +356,7 @@ function groupDetail(){
  const modelLinks=coverage.hasGeometry?`<details id="linkedModelDetails" class="detail-section"><summary>已关联模型（${coverage.parcels.length} 个条目 · 全部图谱）</summary><p class="micro-note">左右与图谱分别计数。点击任一条目会自动切换来源；不将多套图谱的重叠表面当成一个边界。</p>${coverage.parcels.map(entryButton).join('')}</details>`:'';
  $('detail3').innerHTML=`<div class="detail-label"><span class="eyebrow">STRUCTURE OVERVIEW</span><span class="atlas-badge">${coverage.hasGeometry?coverage.label:'仅层级 · 暂无模型'}</span></div><h2>${escape(info.label)}</h2>${jumps}${renderKnowledgeCard(subregionKnowledge(state.group)||knowledgeForGroup(state.group))}<p class="latin3">${escape(info.english)}</p><nav class="detail-path" aria-label="结构归属">${breadcrumbs(state.group)}</nav>${parent?`<div class="direct-parent"><span>直接上级 · ${escape(parent.kind)}</span><strong>${escape(parent.label)}</strong></div>`:''}<section class="detail-section"><h3>这是什么</h3><p>${escape(info.note)}</p>${info.aliases.length?`<p class="micro-note">检索词：${info.aliases.map(escape).join(' / ')}</p>`:''}</section>${path?`<section class="detail-section"><h3>完整从属关系</h3><ol class="hierarchy-list">${path}</ol></section>`:''}<section class="detail-section"><h3>下属结构</h3>${children.length?links(children):'<p>层级库暂无进一步细分。可在左侧查看已收录的图谱条目。</p>'}</section>${related.length?`<section class="detail-section"><h3>相关位置与术语（不是同义词）</h3>${links(related)}</section>`:''}<section class="detail-section"><h3>三维显示范围</h3><p>${coverage.hasGeometry?`全库有 ${coverage.parcels.length} 个关联模型条目，当前显示 ${list.length} 个。大结构的子分区集合不等于完整体积。`:'目前只提供名称与从属关系，不以附近结构或虚构坐标代替。'}</p><p id="geometryCoverageNote" class="micro-note">${escape(coverage.note)}</p></section><button id="addGroupSelection" class="add-selection" ${group&&list.length?'':'disabled'}>加入已选（当前图谱 ${list.length} 个模型）</button><div class="detail-actions"><button id="focusGroup" ${scene&&list.length?'':'disabled'}>定位已收录分区</button><button id="isolateSelected">隐藏其他结构</button></div>${modelLinks}<section class="detail-section"><h3>来源与定义</h3>${references}<a class="source-link" href="anatomy/GEOMETRY-AUDIT.md" target="_blank" rel="noopener">模型关联核对说明 ↗</a><p class="micro-note">这是学习导航，不表示传导顺序或功能因果；跨界定位分组和相关位置已单独注明。层级库不是完整的人脑本体。</p></section>`;
  $('detail3').scrollTop=0;
+ if(group&&coverage.hasGeometry)setComparisonPanel(state.group);else comparison=null;
  $('addGroupSelection').onclick=()=>addGroupSelection(list);
  $('focusGroup').onclick=()=>focusEntries(list);$('isolateSelected').onclick=()=>toggleIsolation();
  $('stageTitle').textContent=group?info.label+(coverage.hasGeometry?' · '+coverage.label:' · 仅层级知识'):'群体参考脑 · 真实解剖表面';
@@ -269,22 +364,21 @@ function groupDetail(){
 }
 async function selectGroup(group){
  if(!NAV[group])return;
- clearEvidence();
+ comparison=null;clearEvidence();
  state.group=group;state.selected=null;state.focusKind=group==='all'?'none':'group';
  state.query='';state.knownOnly=false;state.hemi='both';$('search3').value='';$('knownOnly').setAttribute('aria-pressed','false');
  $('hemiControls').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.hemi==='both'));
  const coverage=conceptCoverage(group,entries);
  preview=!embedded&&group!=='all'&&coverage.hasGeometry&&!!selection.size;
- if(!embedded&&coverage.hasGeometry)resetSection();
+ if(!embedded&&coverage.hasGeometry){resetSection();if(wholeContext()&&!contextFrame)frameBrain();}
  const preferred=preferredAtlas(group);
  if(preferred&&coverage.sources.includes(preferred))state.source=preferred;
  else if(coverage.preferredSource&&(coverage.preferredSource==='all'||coverage.sources.includes(coverage.preferredSource)))state.source=coverage.preferredSource;
  else if(coverage.hasGeometry&&!coverage.parcels.some(sourceFits))state.source=coverage.sources.includes('julich')||coverage.sources.includes('aal')?'julich':sourceFor(coverage.sources[0]);
- if(!embedded&&state.focusKind==='group'&&visibleEntries().some(e=>e.subregion)&&!isSolid(state))state.isolate=true;
  if(group==='all')state.isolate=false;
  renderList();groupDetail();revealDetail();
  if(scene&&group!=='all'){
-  try{await Promise.all([...new Set(visibleEntries().map(e=>e.file))].map(loadFile));if(state.group===group&&state.focusKind==='group'&&coverage.hasGeometry&&!embedded)focusUnit();}
+  try{await Promise.all([...new Set(visibleEntries().map(e=>e.file))].map(loadFile));if(state.group===group&&state.focusKind==='group'&&coverage.hasGeometry&&!embedded&&getDisplayState().isolate)focusUnit();}
   catch{toast('部分模型未加载；从属关系仍可查看。');}
  }
 }
@@ -325,6 +419,7 @@ function renderDetail(e){
   if(!embedded&&!evidenceLayer){preview=true;resetSection();state.isolate=true;updateMaterials();}
   focus(e);
  };$('isolateSelected').onclick=()=>toggleIsolation();
+ setComparisonPanel(e.nav,e);
  $('markLearned').onclick=()=>{
   if(known.has(e.id))known.delete(e.id);else known.add(e.id);
   let saved=true;try{localStorage.setItem(knownKey,JSON.stringify([...known]));}catch{saved=false;}
@@ -334,9 +429,8 @@ function renderDetail(e){
 }
 async function select(id,{zoom=false,reveal=false}={}){
  const e=catalog.find(e=>e.id===id);if(!e)return;
- preview=false;
- if(reveal&&e.subregion&&!embedded&&!evidenceLayer&&!isSolid(state))state.isolate=true;
- if(reveal&&!embedded&&!evidenceLayer)resetSection();
+ preview=false;comparison=null;
+ if(reveal&&!embedded&&!evidenceLayer){resetSection();if(wholeContext()&&!contextFrame)frameBrain();}
  if(!embedded&&!evidenceLayer){selection.add([id]);state.selectionContext=false;}
  state.selected=id;state.focusKind='entry';
  if(reveal&&isFunctional(e)){state.query='';$('search3').value='';state.knownOnly=false;$('knownOnly').setAttribute('aria-pressed','false');if(state.hemi!=='both'&&state.hemi!==e.hemisphere)setHemi('both');}
@@ -346,23 +440,46 @@ async function select(id,{zoom=false,reveal=false}={}){
  if(!scene)return;
  try{await loadFile(e.file);}catch{toast('这个模型尚未加载成功；名称与从属关系仍可查看。');return;}
  if(state.selected!==id||state.focusKind!=='entry')return;
- if(zoom||isSolid(state)){if(hasPinned()&&!e.subregion)focusUnit();else focus(e);}
+ if((zoom||isSolid(state))&&!wholeContext()){if(hasPinned())focusUnit();else focus(e);}
 }
 function focus(e){
  if(!camera)return;
  const centre=new THREE.Vector3(...e.center);const size=new THREE.Vector3(...e.bounds[1]).sub(new THREE.Vector3(...e.bounds[0])).length();
  const direction=camera.position.clone().sub(controls.target).normalize();
- controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(15,size*2.1/Math.min(1,camera.aspect)));controls.update();dirty=true;
+ contextFrame=false;adjustProjection();controls.target.copy(centre);camera.position.copy(centre).addScaledVector(direction,Math.max(15,size*2.1/Math.min(1,camera.aspect)));controls.update();dirty=true;
 }
 function setHemi(hemi){state.hemi=hemi;$('hemiControls').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.hemi===hemi));if(state.focusKind==='entry'&&!isChosen(state.selected)&&!entries.some(e=>e.id===state.selected&&matches(e))){state.selected=null;state.focusKind=state.group==='all'?'none':'group';}renderList();if(state.focusKind!=='entry')groupDetail();}
+// Centre the reference volume in the usable region above the desktop dock.
+let contextFrame=true;
+function brainDistance(){
+ const r=$('canvasWrap').getBoundingClientRect();
+ const space=innerWidth<=720?r.height:r.height-255;
+ return Math.min(645,Math.max(330,267*r.height/Math.max(250,space),310/camera.aspect));
+}
+function adjustProjection(){
+ if(!camera||embedded)return;
+ const r=$('canvasWrap').getBoundingClientRect();
+ if(!r.width||!r.height)return;
+ if(contextFrame&&innerWidth>720)camera.setViewOffset(r.width,r.height,0,Math.min(86,r.height*.11),r.width,r.height);
+ else camera.clearViewOffset();
+}
+function frameBrain(){
+ if(!camera)return;
+ const direction=camera.position.clone().sub(controls.target).normalize();
+ contextFrame=true;adjustProjection();controls.target.set(0,-20,3);
+ camera.position.copy(controls.target).addScaledVector(direction,brainDistance());
+ controls.update();dirty=true;
+}
 function setView(view){
  if(!camera)return;
- const c=new THREE.Vector3(0,-20,10),d=340;
+ contextFrame=true;adjustProjection();
+ const c=new THREE.Vector3(0,-20,3),d=embedded?340:brainDistance();
  const vectors={oblique:[-1.05,-1.25,.72],left:[-1,0,0],front:[0,1,0],top:[0,-.001,1]};
  camera.up.set(0,0,1);camera.position.copy(new THREE.Vector3(...vectors[view]).normalize().multiplyScalar(d).add(c));controls.target.copy(c);controls.update();dirty=true;
 }
 function setupScene(){
  const canvas=$('brainCanvas');
+ if(!embedded)locator=createLocator($('canvasWrap'));
  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setClearColor('#000000',0);renderer.localClippingEnabled=true;renderer.outputColorSpace=THREE.SRGBColorSpace;
  scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(39,1,.1,1500);camera.up.set(0,0,1);
@@ -371,10 +488,12 @@ function setupScene(){
  const key=new THREE.DirectionalLight('#ffffff',2.2);key.position.set(-180,130,240);scene.add(key);
  const fill=new THREE.DirectionalLight('#acbdd8',1.5);fill.position.set(140,-170,90);scene.add(fill);
  raycaster=new THREE.Raycaster();raycaster.params.Line.threshold=1.2;
- new ResizeObserver(()=>{const r=$('canvasWrap').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(r.height,1);camera.updateProjectionMatrix();dirty=true;}).observe($('canvasWrap'));
+ new ResizeObserver(()=>{const r=$('canvasWrap').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(r.height,1);camera.updateProjectionMatrix();
+  adjustProjection();if(wholeContext()&&contextFrame)frameBrain();
+  dirty=true;}).observe($('canvasWrap'));
  setView('oblique');
  const labelPositions={labelL:[-95,-15,0],labelR:[95,-15,0],labelA:[0,87,0],labelP:[0,-123,0]};
- function tick(){requestAnimationFrame(tick);controls.update();if(!dirty||document.hidden)return;renderer.render(scene,camera);const r=canvas.getBoundingClientRect();for(const [id,pos]of Object.entries(labelPositions)){const p=new THREE.Vector3(...pos).project(camera);const el=$(id);el.style.left=((p.x+1)*r.width/2)+'px';el.style.top=((1-p.y)*r.height/2)+'px';el.hidden=Math.abs(p.x)>.98||Math.abs(p.y)>.86||p.z>1;}dirty=false;}
+ function tick(){requestAnimationFrame(tick);controls.update();if(!dirty||document.hidden)return;renderer.render(scene,camera);const r=canvas.getBoundingClientRect();locator?.update(camera,r.width,r.height,$('clipAxis').value==='none'?null:clip);for(const [id,pos]of Object.entries(labelPositions)){const p=new THREE.Vector3(...pos).project(camera);const el=$(id);el.style.left=((p.x+1)*r.width/2)+'px';el.style.top=((1-p.y)*r.height/2)+'px';el.hidden=Math.abs(p.x)>.98||Math.abs(p.y)>.86||p.z>1;}dirty=false;}
  tick();
  let down=null;
  canvas.addEventListener('pointerdown',e=>down={x:e.clientX,y:e.clientY,time:performance.now()});
@@ -396,7 +515,6 @@ function showDepthChoices(){
  box.onclick=event=>{
   const button=event.target.closest('[data-depth]');if(!button)return;
   select(button.dataset.depth,{reveal:true,zoom:true});
-  if(!evidenceLayer)$('focusSelected')?.click();
  };
  $('detail3').querySelector('h2')?.after(box);
 }
@@ -405,7 +523,7 @@ function pick(ev){
  const pointHits=raycaster.intersectObjects((evidenceLayer?.group.visible?evidenceLayer.markers:[])||[],false);const pointHit=pointHits.find(h=>$('clipAxis').value==='none'||clip.distanceToPoint(h.point)>=0);if(pointHit)return pointHit.object;
  const hits=raycaster.intersectObjects([...meshes.values()].filter(m=>m.visible),false);
  const visible=hits.filter(h=>$('clipAxis').value==='none'||clip.distanceToPoint(h.point)>=0);
- const hit=visible[0];
+ const hit=visible.find(h=>!h.object.userData.background)||visible[0];
  if(ev.type==='pointerup'&&!isSolid(state)&&!embedded&&!evidenceLayer){
   depthChoices=[...new Set(visible.map(h=>h.object.userData.entry))];
  }
@@ -442,7 +560,7 @@ function bindUI(){
  $('solidMode').onclick=()=>setRenderMode(state.renderMode==='solid'?'transparent':'solid');
  $('anatomicalMode').onclick=()=>setRenderMode(isAnatomical(state)?previousSurfaceMode:'anatomical');
  $('showWholeBrain').onclick=restoreWholeBrain;
- $('clearSelections').onclick=clearSelections;$('focusSelections').onclick=()=>{selectedModelsView();focusSelections();};$('isolateSelections').onclick=()=>{const inspect=preview;selectedModelsView();toggleIsolation(inspect||!getDisplayState().isolate);};
+ $('clearSelections').onclick=clearSelections;$('focusSelections').onclick=()=>{selectedModelsView();focusSelections(true);};$('isolateSelections').onclick=()=>{const inspect=preview;selectedModelsView();toggleIsolation(inspect||!getDisplayState().isolate);};
  $('networkSelect').onchange=()=>{const id=$('networkSelect').value;$('networkSelect').value='';selectNetwork(id);};
  $('selectedNetworks').onclick=event=>{const b=event.target.closest('[data-remove-network]');if(b)removeNetwork(b.dataset.removeNetwork);};
  $('selectedItems').onclick=event=>{const remove=event.target.closest('[data-remove-selection]'),inspect=event.target.closest('[data-inspect-selection]');if(remove)removeSelection(remove.dataset.removeSelection);else if(inspect)select(inspect.dataset.inspectSelection,{reveal:true,zoom:true});};
@@ -461,7 +579,7 @@ function bindUI(){
   if(scene&&keep){
    const group=state.group;
    await Promise.allSettled([...new Set(visibleEntries().map(e=>e.file))].map(loadFile));
-   if(state.group===group&&state.focusKind==='group')focusUnit();
+   if(state.group===group&&state.focusKind==='group'&&getDisplayState().isolate)focusUnit();
   }
   toast('已切换三维显示图谱；搜索仍覆盖全库。');
  };
@@ -532,6 +650,7 @@ async function main(){
   // Expose the catalogue before loading geometry. A failed model cannot remove knowledge.
   window.brainAtlas={selectionVersion:SELECTION_VERSION,getSelections:()=>[...selection.ids],getNetworks:()=>[...selection.networks.keys()],selectNetwork,removeNetwork,removeSelection,clearSelections,appearanceVersion:APPEARANCE_VERSION,renderModeVersion:RENDER_MODE_VERSION,setRenderMode,restoreWholeBrain,getRenderState:renderSnapshot,version:manifest.version,catalogVersion:CATALOG_VERSION,geometryLinkVersion:GEOMETRY_LINK_VERSION,select:id=>select(id,{reveal:true,zoom:true}),getSelection:()=>state.selected,getEntry:id=>catalog.find(e=>e.id===id),getKnown:()=>[...known],selectGroup,getGroup:()=>state.group,showEvidence,markLearned:markEvidenceLearned,search:q=>searchAtlas(q,searchIndex).map(({fields,...hit})=>hit),getStructure:id=>NAV[id]?{id,...NAV[id],path:pathFor(id)}:null,
    getModelCoverage:id=>{const {parcels,...coverage}=conceptCoverage(id,entries);return {...coverage,entryIds:parcels.map(e=>e.id)};},
+   getHighlightedModelIds:()=>[...meshes.values()].filter(m=>m.visible&&m.userData.highlighted).map(m=>m.userData.entry.id),
    getVisibleModelIds:()=>[...meshes.values()].filter(m=>m.visible).map(m=>m.userData.entry.id)};
   window.catalogReady=true;
   try{setupScene();}catch(e){scene=null;camera=null;console.warn('3D unavailable',e);$('loadText').textContent='三维图形暂不可用；左侧仍可搜索并查看从属关系。';$('modelStatus').textContent='层级库可用 · 三维暂不可用';$('loadNotice').querySelector('.loading-line')?.remove();groupDetail();reportSceneError($('loadText').textContent);return;}

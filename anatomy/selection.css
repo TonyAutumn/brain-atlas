@@ -66,3 +66,20 @@
  .control-dock{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }
 
+
+.brain-locator,.brain-link{position:absolute;left:0;top:0;pointer-events:none;color:#8adeff;z-index:1}
+.brain-locator.partner{color:#73f5c3}
+.brain-locator::before{content:"";position:absolute;left:-6px;top:-6px;width:10px;height:10px;border:1px solid currentColor;border-radius:50%;box-shadow:0 0 6px #001929}
+.brain-locator i,.brain-link{position:absolute;left:0;top:0;border-top:1px solid currentColor;transform-origin:left center}
+.brain-link{border-top:2px dotted #92f3cf}
+.brain-locator span{position:absolute;display:block;background:#0d1721ee;border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:13px;line-height:16px;white-space:nowrap;max-width:210px;text-overflow:ellipsis;overflow:hidden}
+.brain-locator[hidden],.brain-link[hidden]{display:none}
+.context-links{margin:13px 0;font-size:13px;line-height:1.65}
+.context-links h3{font-size:13px;color:#b4cde2;margin:0 0 7px}
+.context-links .compare-row{display:flex;gap:6px;flex-wrap:wrap}
+.context-links button{font-size:13px;color:#b1e7da;background:#18292b;border-color:#375c57;padding:6px 9px}
+.context-links button[aria-pressed=true]{color:#aaffdd;border-color:#5cddba;background:#1d4540}
+.context-links p{margin-top:8px;color:#c7d7e7}
+.context-links a{color:#95dbff}
+@media(max-width:720px){.brain-locator span{max-width:148px;font-size:12px}}
+

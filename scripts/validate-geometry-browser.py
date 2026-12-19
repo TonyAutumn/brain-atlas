@@ -30,12 +30,14 @@ def run():
             page.locator('#search3').fill('tegmentum')
             expect(page.locator('#regionItems .concept-item[data-group="tegmentum"]')).to_contain_text('部分模型')
             page.locator('#regionItems .concept-item[data-group="tegmentum"]').click()
-            page.wait_for_function("window.brainAtlas.getVisibleModelIds().length === 6")
+            page.wait_for_function("window.brainAtlas.getHighlightedModelIds().length === 6")
             expect(page.locator('#atlasSelect')).to_have_value('cit168')
             expect(page.locator('#detail3 .atlas-badge')).to_have_text('部分模型')
             expect(page.locator('#geometryCoverageNote')).to_contain_text('脑桥被盖可在 Allen 图谱中单独查看')
             expected_tegmentum=['cit-15','cit-16','cit-19','cit-20','cit-21','cit-22']
-            assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==expected_tegmentum
+            assert sorted(page.evaluate('window.brainAtlas.getHighlightedModelIds()'))==expected_tegmentum
+            assert len(page.evaluate('brainAtlas.getVisibleModelIds()'))>400
+            assert len(page.evaluate('brainAtlas.getRenderState().visibleShells'))==2
             expect(page.locator('#focusGroup')).to_be_enabled()
             page.locator('#focusGroup').click()
             page.locator('#isolate3').check()
@@ -50,12 +52,12 @@ def run():
             page.locator('#clearSelections').click()
             page.locator('#search3').fill('cerebral peduncle')
             page.locator('#regionItems .concept-item[data-group="cerebral_peduncle"]').click()
-            page.wait_for_function('window.brainAtlas.getVisibleModelIds().length === 10')
+            page.wait_for_function('window.brainAtlas.getHighlightedModelIds().length === 10')
             expect(page.locator('#detail3 .atlas-badge')).to_have_text('部分模型')
             expect(page.locator('#geometryCoverageNote')).to_contain_text('广义大脑脚')
             expect(page.locator('#geometryCoverageNote')).to_contain_text('大脑脚底可在 Allen 图谱中单独查看')
             expected_peduncle=expected_tegmentum+['cit-13','cit-14','cit-17','cit-18']
-            assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==sorted(expected_peduncle)
+            assert sorted(page.evaluate('window.brainAtlas.getHighlightedModelIds()'))==sorted(expected_peduncle)
             assert len(page.evaluate("window.brainAtlas.getModelCoverage('cerebral_peduncle').entryIds"))==24
             page.locator('#isolate3').check()
             assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==sorted(expected_peduncle)
@@ -68,10 +70,10 @@ def run():
             assert sorted(page.evaluate('window.brainAtlas.getVisibleModelIds()'))==['allen2020-L-12330','allen2020-R-12330']
             page.locator('#detail3 .direct-parent [data-group="cerebral_peduncle"]').click()
             expect(page.locator('#detail3 h2')).to_have_text('大脑脚')
-            page.wait_for_function('window.brainAtlas.getVisibleModelIds().length === 10')
+            page.wait_for_function('window.brainAtlas.getHighlightedModelIds().length === 10')
             for name in ['dorsal_raphe','locus_coeruleus','medial_habenula','solitary_nucleus','pontomesencephalic']:
                 page.evaluate('(id)=>window.brainAtlas.selectGroup(id)',name)
-                assert page.evaluate('window.brainAtlas.getVisibleModelIds()')==[],name
+                assert page.evaluate('window.brainAtlas.getHighlightedModelIds()')==[],name
                 expect(page.locator('#focusGroup')).to_be_disabled()
                 expect(page.locator('#linkedModelDetails')).to_have_count(0)
             assert not errors,errors
@@ -97,7 +99,7 @@ def run():
             page.wait_for_function('window.catalogReady === true')
             page.wait_for_function("document.getElementById('modelStatus').textContent.includes('组模型未加载')",timeout=60000)
             page.evaluate("window.brainAtlas.selectGroup('tegmentum')")
-            assert page.evaluate('window.brainAtlas.getVisibleModelIds()')==[]
+            assert page.evaluate('window.brainAtlas.getHighlightedModelIds()')==[]
             expect(page.locator('#toast3')).to_contain_text('部分模型未加载')
             assert len(page.evaluate("window.brainAtlas.getModelCoverage('tegmentum').entryIds"))==14
             failed.close()
