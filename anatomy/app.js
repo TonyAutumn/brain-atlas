@@ -1,3 +1,4 @@
+import {scopeHint,showVolume} from './volume.js?v=species1';
 import {createLocator,comparisons} from './context.js?v=whole2';
 import {extendManifest,loadSubregions,subregionKnowledge,preferredAtlas} from './subregions.js?v=nuclei1';
 import {knowledgeForEntry,knowledgeForGroup,knowledgeForNetwork,renderKnowledgeCard} from './knowledge.js?v=knowledge1';
@@ -188,7 +189,8 @@ function renderList(){
  if(state.query){
   const hits=searchAtlas(state.query,searchIndex),concepts=hits.filter(h=>h.kind==='concept').length,presets=hits.filter(h=>h.kind==='preset').length;
   $('listCount').textContent=`${concepts} 个结构 · ${hits.length-concepts-presets} 个模型条目${presets?' · '+presets+' 个组合':''}`;
-  $('regionItems').innerHTML='<p class="search-note">全库结果，不受显示筛选限制；可输入 left / right 指定侧别。检索称谓不表示图谱边界完全等同。</p>'+(hits.length?hits.map(hit=>hit.kind==='preset'?`<button class="region-item concept-item" data-preset="${hit.id}"><span class="hem">黄色</span><strong>${escape(hit.label)}</strong><small>${hit.parcels.length} 个参考模型 · 点击加入已选</small><small class="search-path">${escape(hit.path)}</small></button>`:hit.kind==='parcel'?entryButton(catalog.find(e=>e.id===hit.id)):`<button class="region-item concept-item" data-group="${hit.id}"><span class="hem">${escape(hit.coverageLabel)}</span><strong>${escape(hit.label)}</strong><small>${escape(NAV[hit.id].english)} · ${hit.partial?'部分模型 · 非完整边界':hit.parcels.length?'有关联模型':'仅层级 · 暂无模型'}</small><small class="search-path">${escape(hit.path)}</small></button>`).join(''):'<p class="empty3">全库中没有这个名称。可尝试中文名、英文全名或常用缩写；词库仍在补充。</p>');
+  const scope=embedded?'':scopeHint(state.query);
+  $('regionItems').innerHTML=scope+'<p class="search-note">人脑图谱结果，不受显示筛选限制；可输入 left / right 指定侧别。检索称谓不表示图谱边界完全等同。</p>'+(hits.length?hits.map(hit=>hit.kind==='preset'?`<button class="region-item concept-item" data-preset="${hit.id}"><span class="hem">黄色</span><strong>${escape(hit.label)}</strong><small>${hit.parcels.length} 个参考模型 · 点击加入已选</small><small class="search-path">${escape(hit.path)}</small></button>`:hit.kind==='parcel'?entryButton(catalog.find(e=>e.id===hit.id)):`<button class="region-item concept-item" data-group="${hit.id}"><span class="hem">${escape(hit.coverageLabel)}</span><strong>${escape(hit.label)}</strong><small>${escape(NAV[hit.id].english)} · ${hit.partial?'部分模型 · 非完整边界':hit.parcels.length?'有关联模型':'仅层级 · 暂无模型'}</small><small class="search-path">${escape(hit.path)}</small></button>`).join(''):scope?'':'<p class="empty3">全库中没有这个名称。可尝试中文名、英文全名或常用缩写；词库仍在补充。</p>');
  }else{
   const list=visibleEntries().sort((a,b)=>a.text.title.localeCompare(b.text.title,'zh-CN')||a.hemisphere.localeCompare(b.hemisphere));
   $('listCount').textContent=`当前 ${list.length} 个模型条目`;
@@ -356,6 +358,7 @@ function groupDetail(){
  const modelLinks=coverage.hasGeometry?`<details id="linkedModelDetails" class="detail-section"><summary>已关联模型（${coverage.parcels.length} 个条目 · 全部图谱）</summary><p class="micro-note">左右与图谱分别计数。点击任一条目会自动切换来源；不将多套图谱的重叠表面当成一个边界。</p>${coverage.parcels.map(entryButton).join('')}</details>`:'';
  $('detail3').innerHTML=`<div class="detail-label"><span class="eyebrow">STRUCTURE OVERVIEW</span><span class="atlas-badge">${coverage.hasGeometry?coverage.label:'仅层级 · 暂无模型'}</span></div><h2>${escape(info.label)}</h2>${jumps}${renderKnowledgeCard(subregionKnowledge(state.group)||knowledgeForGroup(state.group))}<p class="latin3">${escape(info.english)}</p><nav class="detail-path" aria-label="结构归属">${breadcrumbs(state.group)}</nav>${parent?`<div class="direct-parent"><span>直接上级 · ${escape(parent.kind)}</span><strong>${escape(parent.label)}</strong></div>`:''}<section class="detail-section"><h3>这是什么</h3><p>${escape(info.note)}</p>${info.aliases.length?`<p class="micro-note">检索词：${info.aliases.map(escape).join(' / ')}</p>`:''}</section>${path?`<section class="detail-section"><h3>完整从属关系</h3><ol class="hierarchy-list">${path}</ol></section>`:''}<section class="detail-section"><h3>下属结构</h3>${children.length?links(children):'<p>层级库暂无进一步细分。可在左侧查看已收录的图谱条目。</p>'}</section>${related.length?`<section class="detail-section"><h3>相关位置与术语（不是同义词）</h3>${links(related)}</section>`:''}<section class="detail-section"><h3>三维显示范围</h3><p>${coverage.hasGeometry?`全库有 ${coverage.parcels.length} 个关联模型条目，当前显示 ${list.length} 个。大结构的子分区集合不等于完整体积。`:'目前只提供名称与从属关系，不以附近结构或虚构坐标代替。'}</p><p id="geometryCoverageNote" class="micro-note">${escape(coverage.note)}</p></section><button id="addGroupSelection" class="add-selection" ${group&&list.length?'':'disabled'}>加入已选（当前图谱 ${list.length} 个模型）</button><div class="detail-actions"><button id="focusGroup" ${scene&&list.length?'':'disabled'}>定位已收录分区</button><button id="isolateSelected">隐藏其他结构</button></div>${modelLinks}<section class="detail-section"><h3>来源与定义</h3>${references}<a class="source-link" href="anatomy/GEOMETRY-AUDIT.md" target="_blank" rel="noopener">模型关联核对说明 ↗</a><p class="micro-note">这是学习导航，不表示传导顺序或功能因果；跨界定位分组和相关位置已单独注明。层级库不是完整的人脑本体。</p></section>`;
  $('detail3').scrollTop=0;
+ if(!embedded)showVolume($('detail3'),state.group,null,volumeSource);
  if(group&&coverage.hasGeometry)setComparisonPanel(state.group);else comparison=null;
  $('addGroupSelection').onclick=()=>addGroupSelection(list);
  $('focusGroup').onclick=()=>focusEntries(list);$('isolateSelected').onclick=()=>toggleIsolation();
@@ -419,6 +422,7 @@ function renderDetail(e){
   if(!embedded&&!evidenceLayer){preview=true;resetSection();state.isolate=true;updateMaterials();}
   focus(e);
  };$('isolateSelected').onclick=()=>toggleIsolation();
+ if(!embedded&&e.subregion)showVolume($('detail3'),e.nav,e,volumeSource);
  setComparisonPanel(e.nav,e);
  $('markLearned').onclick=()=>{
   if(known.has(e.id))known.delete(e.id);else known.add(e.id);
@@ -534,7 +538,7 @@ function pick(ev){
  }
  return hit.object;
 }
-let manifest;
+let manifest, volumeSource;
 async function loadFile(file){
  if(loadedFiles.has(file))return loadedFiles.get(file);
  const p=(async()=>{
@@ -637,6 +641,7 @@ async function main(){
   const [extra,r,fr]=await Promise.all([embedded?null:loadSubregions().catch(err=>{supplementError=true;console.warn('Subregion index unavailable',err);return null;}),fetch(new URL('data/manifest.json',import.meta.url)),fetch(new URL('data/functional-manifest.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Functional index');return r.json();}).catch(()=>{functionalLoadError=true;return {entries:[]};})]);if(!r.ok)throw Error('索引读取失败');manifest=await r.json();
   if(extra){
    extendManifest(manifest,extra);
+   volumeSource=extra;
   }else{
    $('atlasSelect').querySelector('[value="nsd2020"]').disabled=true;
   }
@@ -652,6 +657,9 @@ async function main(){
    getModelCoverage:id=>{const {parcels,...coverage}=conceptCoverage(id,entries);return {...coverage,entryIds:parcels.map(e=>e.id)};},
    getHighlightedModelIds:()=>[...meshes.values()].filter(m=>m.visible&&m.userData.highlighted).map(m=>m.userData.entry.id),
    getVisibleModelIds:()=>[...meshes.values()].filter(m=>m.visible).map(m=>m.userData.entry.id)};
+  if(!embedded&&new URLSearchParams(location.search).get('lookup')==='AHN'){
+   state.query='AHN';$('search3').value=state.query;renderList();
+  }
   window.catalogReady=true;
   try{setupScene();}catch(e){scene=null;camera=null;console.warn('3D unavailable',e);$('loadText').textContent='三维图形暂不可用；左侧仍可搜索并查看从属关系。';$('modelStatus').textContent='层级库可用 · 三维暂不可用';$('loadNotice').querySelector('.loading-line')?.remove();groupDetail();reportSceneError($('loadText').textContent);return;}
   const shellFile=manifest.files.find(f=>f.name.startsWith('shell'))?.name;
